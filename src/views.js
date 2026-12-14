@@ -1,0 +1,158 @@
+const config = require('./config');
+
+const css = `
+:root{--bg:#0f1218;--card:#171c26;--line:#232b3a;--txt:#e6e9ef;--mut:#8b93a5;--acc:#4f8cff;--ok:#2ecc71;--warn:#f1c40f;--err:#e74c3c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+a{color:var(--acc);text-decoration:none}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--card)}
+.brand{font-weight:700;letter-spacing:.5px}.brand span{color:var(--acc)}
+.wrap{max-width:1100px;margin:22px auto;padding:0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card .k{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.card .v{font-size:22px;font-weight:700;margin-top:6px}
+.card .s{color:var(--mut);font-size:12px;margin-top:4px}
+h2{font-size:16px;margin:24px 0 10px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
+th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+tr:last-child td{border-bottom:none}
+.badge{padding:3px 9px;border-radius:20px;font-size:12px;font-weight:600}
+.b-on{background:rgba(46,204,113,.15);color:var(--ok)}.b-off{background:rgba(139,147,165,.15);color:var(--mut)}
+.b-err{background:rgba(231,76,60,.15);color:var(--err)}
+button{background:var(--acc);color:#fff;border:0;border-radius:7px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--txt)}
+button.danger{background:transparent;border:1px solid var(--err);color:var(--err)}
+button:disabled{opacity:.4;cursor:not-allowed}
+input,select{background:#0d1016;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:8px 10px;font-size:14px;width:100%}
+form.row{display:grid;grid-template-columns:2fr 1.2fr .8fr .8fr auto;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+label{font-size:12px;color:var(--mut);display:block;margin-bottom:4px}
+.login{max-width:360px;margin:14vh auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:26px}
+.login h1{margin:0 0 6px;font-size:20px}.login p{color:var(--mut);font-size:13px;margin:0 0 18px}
+.login input{margin-bottom:10px}.login button{width:100%;padding:10px}
+.err{color:var(--err);font-size:13px;margin-bottom:8px}
+pre.console{background:#0a0d12;border:1px solid var(--line);border-radius:10px;padding:12px;height:260px;overflow:auto;font-size:12.5px;line-height:1.5;white-space:pre-wrap}
+.mut{color:var(--mut)}.right{text-align:right}
+`;
+
+const layout = (title, body, user) => `<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} - ${config.PANEL_NAME}</title><style>${css}</style></head>
+<body>
+<div class="top">
+  <div class="brand">Ptero<span>Lite</span> <span class="mut" style="font-weight:400;font-size:12px">panel sandbox</span></div>
+  ${user ? `<div style="display:flex;gap:10px;align-items:center;font-size:13px"><span class="mut">${user.username}</span><button class="ghost" onclick="logout()">Keluar</button></div>` : ''}
+</div>
+${body}
+${user ? `<script>
+async function logout(){await fetch('/logout',{method:'POST'});location.href='/login'}
+</script>` : ''}
+</body></html>`;
+
+const loginPage = (error = '') => layout(
+  'Masuk',
+  `<div class="login">
+    <h1>Masuk Panel</h1>
+    <p>Kelola server Anda dari sandbox.</p>
+    ${error ? `<div class="err">${error}</div>` : ''}
+    <form method="post" action="/login">
+      <label>Username</label><input name="username" value="admin" autocomplete="username">
+      <label>Password</label><input name="password" type="password" autocomplete="current-password" autofocus>
+      <button type="submit">Masuk</button>
+    </form>
+  </div>`
+);
+
+const dashPage = (user) => layout(
+  'Dashboard',
+  `<div class="wrap">
+    <div class="grid" id="stats">
+      <div class="card"><div class="k">RAM</div><div class="v" id="s-ram">-</div><div class="s" id="s-ram2">memuat...</div></div>
+      <div class="card"><div class="k">CPU</div><div class="v" id="s-cpu">-</div><div class="s">limit 1,25 core</div></div>
+      <div class="card"><div class="k">Disk</div><div class="v" id="s-disk">-</div><div class="s" id="s-disk2">memuat...</div></div>
+      <div class="card"><div class="k">Uptime Panel</div><div class="v" id="s-up">-</div><div class="s">PteroLite v0.1</div></div>
+      <div class="card"><div class="k">Akses Publik</div><div class="v" id="s-tunnel" style="font-size:14px">-</div><div class="s">tunnel otomatis</div></div>
+    </div>
+
+    <h2>Buat Server</h2>
+    <form class="row" onsubmit="return createServer(event)">
+      <div><label>Nama</label><input name="name" placeholder="bot-wa" required></div>
+      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option></select></div>
+      <div><label>Port</label><input name="port" type="number" placeholder="3001"></div>
+      <div><label>RAM (MB)</label><input name="memory" type="number" value="256"></div>
+      <div><button type="submit">Buat</button></div>
+    </form>
+
+    <h2>Server Saya</h2>
+    <table>
+      <thead><tr><th>Nama</th><th>Template</th><th>Port</th><th>Status</th><th class="right">Aksi</th></tr></thead>
+      <tbody id="servers"><tr><td colspan="5" class="mut">memuat...</td></tr></tbody>
+    </table>
+
+    <h2>Console</h2>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span id="c-title" class="mut">Pilih server lalu klik Console</span>
+        <button class="ghost" onclick="loadLogs()">Refresh</button>
+      </div>
+      <pre class="console" id="console">(kosong)</pre>
+    </div>
+  </div>
+<script>
+let current = null;
+async function api(url, opts){ const r = await fetch(url, opts); return r.json(); }
+function fmtBytes(b){ const u=['B','KB','MB','GB','TB']; let i=0; while(b>=1024&&i<u.length-1){b/=1024;i++} return b.toFixed(1)+' '+u[i]; }
+async function loadStats(){
+  const s = await api('/api/status');
+  document.getElementById('s-ram').textContent = fmtBytes(s.mem.used);
+  document.getElementById('s-ram2').textContent = 'dari ' + fmtBytes(s.mem.max) + ' • cache ' + fmtBytes(s.mem.cache);
+  document.getElementById('s-cpu').textContent = s.cpu.load.toFixed(2);
+  document.getElementById('s-disk').textContent = fmtBytes(s.disk.free);
+  document.getElementById('s-disk2').textContent = 'sisa dari ' + fmtBytes(s.disk.total);
+  document.getElementById('s-up').textContent = Math.floor(s.uptime/60) + ' menit';
+  document.getElementById('s-tunnel').innerHTML = s.tunnel
+    ? '<a href="' + s.tunnel + '" target="_blank">' + s.tunnel.replace('https://','') + '</a>'
+    : '<span class="mut">tidak aktif</span>';
+}
+async function loadServers(){
+  const list = await api('/api/servers');
+  const tb = document.getElementById('servers');
+  if(!list.length){ tb.innerHTML = '<tr><td colspan="5" class="mut">belum ada server</td></tr>'; return; }
+  tb.innerHTML = list.map(s => \`<tr>
+    <td><b>\${s.name}</b></td><td>\${s.template}</td><td>\${s.port}</td>
+    <td>\${s.running ? '<span class="badge b-on">running</span>' : '<span class="badge b-off">stopped</span>'}</td>
+    <td class="right" style="white-space:nowrap">
+      \${s.running
+        ? \`<button class="danger" onclick="act(\${s.id},'stop')">Stop</button>\`
+        : \`<button onclick="act(\${s.id},'start')">Start</button>\`}
+      <button class="ghost" onclick="openConsole(\${s.id},'\${s.name}')">Console</button>
+      <button class="danger" onclick="del(\${s.id})">Hapus</button>
+    </td></tr>\`).join('');
+}
+async function createServer(ev){
+  ev.preventDefault(); const f = ev.target;
+  const res = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({name:f.name.value, template:f.template.value, port:f.port.value, memory:f.memory.value})});
+  if(res.error) alert(res.error); else { f.reset(); loadServers(); }
+  return false;
+}
+async function act(id, action){
+  const res = await api('/api/servers/'+id+'/'+action, {method:'POST'});
+  if(res.error) alert(res.error);
+  loadServers();
+}
+async function del(id){ if(!confirm('Hapus server?')) return; await api('/api/servers/'+id,{method:'DELETE'}); loadServers(); }
+function openConsole(id, name){ current = id; document.getElementById('c-title').textContent = name; loadLogs(); }
+async function loadLogs(){
+  if(current === null) return;
+  const r = await api('/api/servers/'+current+'/logs');
+  const c = document.getElementById('console');
+  c.textContent = r.logs?.length ? r.logs.join('\\n') : '(belum ada output)';
+  c.scrollTop = c.scrollHeight;
+}
+loadStats(); loadServers(); setInterval(loadStats, 5000); setInterval(loadServers, 5000); setInterval(loadLogs, 3000);
+</script>`,
+  user
+);
+
+module.exports = { loginPage, dashPage };

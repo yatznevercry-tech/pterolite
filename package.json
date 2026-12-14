@@ -1,0 +1,14 @@
+{
+  "name": "pterolite",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Panel manajemen server ringan untuk sandbox (tanpa Docker/systemd)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.17.1"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+data/
+.env
+panel.log
+bot.log
+tunnel.log
+.tunnel.pid
+supervisor.pid
+.stop
