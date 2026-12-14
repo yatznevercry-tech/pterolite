@@ -85,7 +85,7 @@ const dashPage = (user) => layout(
 
     <h2>Server Saya</h2>
     <table>
-      <thead><tr><th>Nama</th><th>Template</th><th>Port</th><th>Status</th><th class="right">Aksi</th></tr></thead>
+      <thead><tr><th>Nama</th><th>Template</th><th>Port</th><th>RAM</th><th>Status</th><th class="right">Aksi</th></tr></thead>
       <tbody id="servers"><tr><td colspan="5" class="mut">memuat...</td></tr></tbody>
     </table>
 
@@ -93,13 +93,17 @@ const dashPage = (user) => layout(
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <span id="c-title" class="mut">Pilih server lalu klik Console</span>
-        <button class="ghost" onclick="loadLogs()">Refresh</button>
+        <span id="c-state" class="badge b-off">offline</span>
       </div>
       <pre class="console" id="console">(kosong)</pre>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <input id="c-input" placeholder="kirim perintah ke server..." onkeydown="if(event.key==='Enter') sendInput()">
+        <button onclick="sendInput()">Kirim</button>
+      </div>
     </div>
   </div>
 <script>
-let current = null;
+let current = null, ws = null;
 async function api(url, opts){ const r = await fetch(url, opts); return r.json(); }
 function fmtBytes(b){ const u=['B','KB','MB','GB','TB']; let i=0; while(b>=1024&&i<u.length-1){b/=1024;i++} return b.toFixed(1)+' '+u[i]; }
 async function loadStats(){
@@ -120,6 +124,7 @@ async function loadServers(){
   if(!list.length){ tb.innerHTML = '<tr><td colspan="5" class="mut">belum ada server</td></tr>'; return; }
   tb.innerHTML = list.map(s => \`<tr>
     <td><b>\${s.name}</b></td><td>\${s.template}</td><td>\${s.port}</td>
+    <td>\${s.running ? Math.round((s.rss||0)/1048576) + ' MB' : '-'}</td>
     <td>\${s.running ? '<span class="badge b-on">running</span>' : '<span class="badge b-off">stopped</span>'}</td>
     <td class="right" style="white-space:nowrap">
       \${s.running
@@ -142,15 +147,28 @@ async function act(id, action){
   loadServers();
 }
 async function del(id){ if(!confirm('Hapus server?')) return; await api('/api/servers/'+id,{method:'DELETE'}); loadServers(); }
-function openConsole(id, name){ current = id; document.getElementById('c-title').textContent = name; loadLogs(); }
-async function loadLogs(){
-  if(current === null) return;
-  const r = await api('/api/servers/'+current+'/logs');
-  const c = document.getElementById('console');
-  c.textContent = r.logs?.length ? r.logs.join('\\n') : '(belum ada output)';
-  c.scrollTop = c.scrollHeight;
+function openConsole(id, name){
+  current = id;
+  document.getElementById('c-title').textContent = name;
+  const c = document.getElementById('console'); c.textContent = '';
+  if (ws) { try { ws.close(); } catch {} }
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(proto + '://' + location.host + '/ws/console?id=' + id);
+  const st = document.getElementById('c-state');
+  ws.onopen = () => { st.textContent = 'live'; st.className = 'badge b-on'; };
+  ws.onclose = () => { st.textContent = 'offline'; st.className = 'badge b-off'; };
+  ws.onmessage = (ev) => {
+    const d = JSON.parse(ev.data);
+    if (d.line) { c.textContent += d.line + '\\n'; c.scrollTop = c.scrollHeight; }
+  };
 }
-loadStats(); loadServers(); setInterval(loadStats, 5000); setInterval(loadServers, 5000); setInterval(loadLogs, 3000);
+function sendInput(){
+  const inp = document.getElementById('c-input');
+  if (!ws || ws.readyState !== 1 || !inp.value.trim()) return;
+  ws.send(JSON.stringify({ type: 'input', data: inp.value }));
+  inp.value = '';
+}
+loadStats(); loadServers(); setInterval(loadStats, 5000); setInterval(loadServers, 5000);
 </script>`,
   user
 );

@@ -25,3 +25,13 @@ process.on('SIGTERM', () => {
   console.log('SIGTERM diterima, menutup server...');
   server.close(() => process.exit(0));
 });
+
+// Terima perintah dari console panel
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => {
+  for (const line of String(d).split('\n').map((s) => s.trim()).filter(Boolean)) {
+    console.log('perintah diterima:', line);
+    if (line === 'exit') process.exit(0);
+    if (line === 'ram') console.log('RSS:', Math.round(process.memoryUsage().rss / 1048576), 'MB');
+  }
+});

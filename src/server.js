@@ -1,7 +1,9 @@
 const os = require('node:os');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const express = require('express');
+const { WebSocketServer } = require('ws');
 const config = require('./config');
 const db = require('./db');
 const auth = require('./auth');
@@ -186,7 +188,10 @@ app.delete('/api/servers/:id', requireAuth, (req, res) => {
 app.post('/api/servers/:id/start', requireAuth, (req, res) => {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
-  const r = wings.start(s.id, s.template, s.port, s.memory_mb);
+  const r = wings.start(s.id, s.template, s.port, s.memory_mb, {
+    autoRestart: !!s.auto_restart,
+    maxRestarts: s.max_restarts,
+  });
   audit(req.user.username, 'server.start', s.name);
   res.json(r);
 });
@@ -204,6 +209,47 @@ app.get('/api/servers/:id/logs', requireAuth, (req, res) => {
 });
 
 // ── Start ─────────────────────────────────────────────────
-app.listen(config.PORT, config.HOST, () => {
+// ── WebSocket console ────────────────────────────────────
+const httpServer = http.createServer(app);
+const wss = new WebSocketServer({ noServer: true });
+
+httpServer.on('upgrade', (req, socket, head) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname !== '/ws/console') return socket.destroy();
+  const cookies = parseCookies(req.headers.cookie || '');
+  if (!auth.getSession(cookies.sid)) return socket.destroy();
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+});
+
+wss.on('connection', (ws, req) => {
+  const url = new URL(req.url, 'http://localhost');
+  const id = Number(url.searchParams.get('id'));
+  const srv = db.prepare('SELECT * FROM servers WHERE id = ?').get(id);
+  if (!srv) return ws.close();
+
+  // riwayat log
+  for (const line of wings.logs(id)) ws.send(JSON.stringify({ type: 'log', line }));
+
+  const onLog = ({ id: sid, line }) => {
+    if (sid === id && ws.readyState === 1) ws.send(JSON.stringify({ type: 'log', line }));
+  };
+  wings.events.on('log', onLog);
+
+  ws.on('message', (raw) => {
+    try {
+      const msg = JSON.parse(String(raw));
+      if (msg.type === 'input') {
+        const r = wings.input(id, msg.data);
+        if (r.error) ws.send(JSON.stringify({ type: 'log', line: 'ERR ' + r.error }));
+      }
+    } catch {
+      /* abaikan pesan tidak valid */
+    }
+  });
+
+  ws.on('close', () => wings.events.off('log', onLog));
+});
+
+httpServer.listen(config.PORT, config.HOST, () => {
   console.log(`[PANEL] ${config.PANEL_NAME} jalan di http://${config.HOST}:${config.PORT}`);
 });

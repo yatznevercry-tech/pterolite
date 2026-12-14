@@ -57,7 +57,7 @@ src/templates/     template server (hello = web demo)
 ## Status milestone
 
 - [x] M1: panel, database, login, dashboard, wings-lite dasar (start/stop/log), tunnel
-- [ ] M2: limit resource (prlimit/taskset), auto-restart server, console WebSocket
+- [x] M2: limit resource (heap V8 + nice; cgroup tidak tersedia di sandbox), auto-restart server, console WebSocket + input perintah
 - [ ] M3: statistik per server, file manager
 - [ ] M4: backup (termasuk ke GitHub), jadwal, notifikasi WA/Telegram
 - [ ] M5: template bot WA/TG, kuota disk per server, polish

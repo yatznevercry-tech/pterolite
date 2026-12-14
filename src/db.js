@@ -34,4 +34,11 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 `);
 
+// Migrasi kolom baru (aman dijalankan berulang)
+const cols = db.prepare('PRAGMA table_info(servers)').all().map((c) => c.name);
+if (!cols.includes('auto_restart'))
+  db.exec('ALTER TABLE servers ADD COLUMN auto_restart INTEGER NOT NULL DEFAULT 1');
+if (!cols.includes('max_restarts'))
+  db.exec('ALTER TABLE servers ADD COLUMN max_restarts INTEGER NOT NULL DEFAULT 5');
+
 module.exports = db;
