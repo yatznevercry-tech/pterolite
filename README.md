@@ -58,12 +58,27 @@ src/templates/     template server (hello = web demo)
 
 - [x] M1: panel, database, login, dashboard, wings-lite dasar (start/stop/log), tunnel
 - [x] M2: limit resource (heap V8 + nice; cgroup tidak tersedia di sandbox), auto-restart server, console WebSocket + input perintah
-- [ ] M3: statistik per server, file manager
+- [x] M3: statistik per server (RAM/CPU), file manager per server (folder terisolasi, anti path-traversal)
 - [ ] M4: backup (termasuk ke GitHub), jadwal, notifikasi WA/Telegram
 - [ ] M5: template bot WA/TG, kuota disk per server, polish
 
+## Isolasi per server (tanpa Docker/namespace)
+
+Di sandbox ini isolasi container tidak mungkin: Docker/Podman tidak ada,
+`unshare`/`chroot`/`bwrap` ditolak (Operation not permitted), cgroup read-only,
+dan proot bersarang gagal. Yang dipakai PteroLite adalah isolasi berlapis:
+
+| Lapisan | Mekanisme |
+|---|---|
+| Filesystem | folder kerja sendiri per server (`data/servers/<id>`) + validasi path |
+| Environment | allowlist env (key/token sandbox tidak bocor ke server) |
+| Memori | limit heap V8 (`--max-old-space-size`) |
+| CPU | `nice` (prioritas diturunkan) |
+| Proses | process group sendiri; stop = SIGTERM/SIGKILL seluruh grup |
+| Port | alokasi unik per server |
+
 ## Batasan sandbox
 
-- Tanpa Docker/cgroup bertulis: limit hanya via `prlimit`/`taskset`/`nice`
+- Tanpa Docker/cgroup bertulis: limit hanya via heap V8 + `nice`
 - Kapasitas: 4 GiB RAM, 1,25 CPU, 15 GiB disk
 - Panel hanya bisa diakses lewat tunnel

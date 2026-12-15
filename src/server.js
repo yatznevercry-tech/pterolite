@@ -127,6 +127,31 @@ function serverRows() {
     .map((s) => ({ ...s, ...wings.status(s.id) }));
 }
 
+// ── Folder kerja per server (isolasi file antar server) ──
+function serverDir(id) {
+  return path.join(config.SERVERS_DIR, String(id));
+}
+
+function ensureServerDir(srv) {
+  const dir = serverDir(srv.id);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+    const tpl = path.join(config.TEMPLATE_DIR, srv.template);
+    if (fs.existsSync(tpl)) fs.cpSync(tpl, dir, { recursive: true });
+  }
+  return dir;
+}
+
+// migrasi: pastikan folder tiap server ada
+for (const s of db.prepare('SELECT * FROM servers').all()) ensureServerDir(s);
+
+// Resolusi path aman di dalam folder server (anti path traversal)
+function safeJoin(base, rel = '') {
+  const full = path.resolve(base, '.' + path.sep + String(rel));
+  if (full !== base && !full.startsWith(base + path.sep)) return null;
+  return full;
+}
+
 function audit(user, action, detail) {
   db.prepare('INSERT INTO audit (user, action, detail) VALUES (?,?,?)').run(
     user,
@@ -162,16 +187,16 @@ app.post('/api/servers', requireAuth, (req, res) => {
   }
 
   const memory = Math.max(64, Math.min(2048, Number(req.body.memory) || 256));
+  let id;
   try {
-    db.prepare('INSERT INTO servers (name, template, port, memory_mb) VALUES (?,?,?,?)').run(
-      name,
-      template,
-      port,
-      memory
-    );
+    const info = db
+      .prepare('INSERT INTO servers (name, template, port, memory_mb) VALUES (?,?,?,?)')
+      .run(name, template, port, memory);
+    id = Number(info.lastInsertRowid);
   } catch {
     return res.status(400).json({ error: 'Nama sudah dipakai' });
   }
+  ensureServerDir({ id, template });
   audit(req.user.username, 'server.create', `${name} port ${port}`);
   res.json({ ok: true, port });
 });
@@ -188,7 +213,7 @@ app.delete('/api/servers/:id', requireAuth, (req, res) => {
 app.post('/api/servers/:id/start', requireAuth, (req, res) => {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
-  const r = wings.start(s.id, s.template, s.port, s.memory_mb, {
+  const r = wings.start(s.id, ensureServerDir(s), s.port, s.memory_mb, {
     autoRestart: !!s.auto_restart,
     maxRestarts: s.max_restarts,
   });
@@ -206,6 +231,88 @@ app.post('/api/servers/:id/stop', requireAuth, (req, res) => {
 
 app.get('/api/servers/:id/logs', requireAuth, (req, res) => {
   res.json({ logs: wings.logs(Number(req.params.id)) });
+});
+
+// ── File manager per server ──────────────────────────────
+function getServer(req) {
+  return db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
+}
+
+app.get('/api/servers/:id/files', requireAuth, (req, res) => {
+  const s = getServer(req);
+  if (!s) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  const base = ensureServerDir(s);
+  const rel = String(req.query.path || '');
+  const full = safeJoin(base, rel);
+  if (!full) return res.status(400).json({ error: 'Path tidak valid' });
+  let st;
+  try {
+    st = fs.statSync(full);
+  } catch {
+    return res.status(404).json({ error: 'Tidak ada' });
+  }
+  if (!st.isDirectory()) return res.json({ path: rel, entries: [] });
+  const entries = fs
+    .readdirSync(full, { withFileTypes: true })
+    .map((e) => {
+      let sz = 0;
+      try {
+        sz = fs.statSync(path.join(full, e.name)).size;
+      } catch {
+        /* abaikan */
+      }
+      return { name: e.name, dir: e.isDirectory(), size: sz };
+    })
+    .sort((a, b) => b.dir - a.dir || a.name.localeCompare(b.name));
+  res.json({ path: rel, entries });
+});
+
+app.get('/api/servers/:id/files/read', requireAuth, (req, res) => {
+  const s = getServer(req);
+  if (!s) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  const full = safeJoin(ensureServerDir(s), String(req.query.path || ''));
+  if (!full) return res.status(400).json({ error: 'Path tidak valid' });
+  try {
+    const st = fs.statSync(full);
+    if (!st.isFile()) return res.status(400).json({ error: 'Bukan file' });
+    if (st.size > 262144) return res.status(400).json({ error: 'File terlalu besar (maks 256 KB)' });
+    res.json({ content: fs.readFileSync(full, 'utf8') });
+  } catch {
+    res.status(404).json({ error: 'Tidak ada' });
+  }
+});
+
+app.post('/api/servers/:id/files/write', requireAuth, (req, res) => {
+  const s = getServer(req);
+  if (!s) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  const rel = String(req.body.path || '');
+  const full = safeJoin(ensureServerDir(s), rel);
+  if (!full || !rel) return res.status(400).json({ error: 'Path tidak valid' });
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, String(req.body.content ?? ''));
+  audit(req.user.username, 'file.write', `${s.name}:${rel}`);
+  res.json({ ok: true });
+});
+
+app.post('/api/servers/:id/files/mkdir', requireAuth, (req, res) => {
+  const s = getServer(req);
+  if (!s) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  const rel = String(req.body.path || '');
+  const full = safeJoin(ensureServerDir(s), rel);
+  if (!full || !rel) return res.status(400).json({ error: 'Path tidak valid' });
+  fs.mkdirSync(full, { recursive: true });
+  res.json({ ok: true });
+});
+
+app.delete('/api/servers/:id/files', requireAuth, (req, res) => {
+  const s = getServer(req);
+  if (!s) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  const rel = String(req.query.path || '');
+  const full = safeJoin(ensureServerDir(s), rel);
+  if (!full || !rel) return res.status(400).json({ error: 'Path tidak valid' });
+  fs.rmSync(full, { recursive: true, force: true });
+  audit(req.user.username, 'file.delete', `${s.name}:${rel}`);
+  res.json({ ok: true });
 });
 
 // ── Start ─────────────────────────────────────────────────

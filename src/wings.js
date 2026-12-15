@@ -27,26 +27,50 @@ function rssOf(pid) {
   }
 }
 
-function start(id, template, port, memoryMb, opts = {}) {
+function cpuOf(pid, rec) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    const ticks = Number(rest[11]) + Number(rest[12]); // utime + stime
+    const now = Date.now();
+    let pct = 0;
+    if (rec.cpuLast) {
+      const dt = (now - rec.cpuLast.at) / 1000;
+      if (dt > 0) pct = Math.max(0, ((ticks - rec.cpuLast.ticks) / 100 / dt) * 100);
+    }
+    rec.cpuLast = { ticks, at: now };
+    return pct;
+  } catch {
+    return 0;
+  }
+}
+
+function start(id, dir, port, memoryMb, opts = {}) {
   const prev = running.get(id);
   if (prev && !prev.exited) return { error: 'Server sudah berjalan' };
 
-  const dir = path.join(config.TEMPLATE_DIR, template);
-  if (!fs.existsSync(dir)) return { error: 'Template tidak ada' };
+  if (!fs.existsSync(dir)) return { error: 'Folder server tidak ada' };
 
   const restarts = opts.restarts || 0;
   const maxRestarts = opts.maxRestarts ?? 5;
   const autoRestart = opts.autoRestart !== false;
 
-  // Limit tanpa cgroup: heap V8 dibatasi + nice untuk prioritas CPU
+  // Limit tanpa cgroup: heap V8 dibatasi + nice untuk prioritas CPU.
+  // Isolasi yang tersedia tanpa namespace:
+  //  - filesystem : folder kerja sendiri per server
+  //  - resource   : heap V8 + nice
+  //  - proses     : process group sendiri (bisa dimatikan sekaligus)
+  //  - environment: allowlist (key/token sandbox tidak bocor ke server)
+  const envAllow = ['PATH', 'HOME', 'USER', 'LANG', 'TZ', 'NODE_ENV', 'SHELL', 'TERM'];
+  const env = {};
+  for (const k of envAllow) if (process.env[k] !== undefined) env[k] = process.env[k];
+  env.PORT = String(port);
+  env.MEMORY_MB = String(memoryMb);
+
   const proc = spawn(
     'nice',
     ['-n', '10', process.execPath, `--max-old-space-size=${Math.max(64, memoryMb)}`, 'index.js'],
-    {
-      cwd: dir,
-      env: { ...process.env, PORT: String(port), MEMORY_MB: String(memoryMb) },
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }
+    { cwd: dir, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] }
   );
 
   const rec = {
@@ -59,7 +83,8 @@ function start(id, template, port, memoryMb, opts = {}) {
     restarts,
     maxRestarts,
     autoRestart,
-    template,
+    template: path.basename(dir),
+    dir,
     port,
     memoryMb,
     exitCode: null,
@@ -68,7 +93,7 @@ function start(id, template, port, memoryMb, opts = {}) {
   pushLog(
     id,
     rec,
-    `Server dimulai (PID ${proc.pid}, template ${template}, port ${port}, RAM ${memoryMb} MB, restart ${restarts}/${maxRestarts})`
+    `Server dimulai (PID ${proc.pid}, folder ${path.basename(dir)}, port ${port}, RAM ${memoryMb} MB, restart ${restarts}/${maxRestarts})`
   );
 
   const onData = (buf, tag = '') => {
@@ -88,7 +113,7 @@ function start(id, template, port, memoryMb, opts = {}) {
       pushLog(id, rec, `Auto-restart ${rec.restarts + 1}/${rec.maxRestarts} dalam 3 detik...`);
       setTimeout(() => {
         if (running.get(id) === rec) {
-          start(id, rec.template, rec.port, rec.memoryMb, {
+          start(id, rec.dir, rec.port, rec.memoryMb, {
             restarts: rec.restarts + 1,
             maxRestarts: rec.maxRestarts,
             autoRestart: true,
@@ -101,16 +126,28 @@ function start(id, template, port, memoryMb, opts = {}) {
   return { ok: true, pid: proc.pid };
 }
 
+function killTree(rec, signal) {
+  try {
+    process.kill(-rec.pid, signal); // seluruh process group
+  } catch {
+    try {
+      rec.proc.kill(signal);
+    } catch {
+      /* sudah mati */
+    }
+  }
+}
+
 function stop(id) {
   const rec = running.get(id);
   if (!rec || rec.exited) return { error: 'Server tidak berjalan' };
   rec.manualStop = true;
   pushLog(id, rec, 'Stop diminta (SIGTERM)...');
-  rec.proc.kill('SIGTERM');
+  killTree(rec, 'SIGTERM');
   setTimeout(() => {
     if (!rec.exited) {
       pushLog(id, rec, 'Tidak berhenti, SIGKILL...');
-      rec.proc.kill('SIGKILL');
+      killTree(rec, 'SIGKILL');
     }
   }, 5000);
   return { ok: true };
@@ -136,6 +173,7 @@ function status(id) {
     pid: rec.pid,
     uptime: rec.exited ? 0 : Math.floor((Date.now() - rec.startedAt) / 1000),
     rss: rec.exited ? 0 : rssOf(rec.pid),
+    cpu: rec.exited ? 0 : cpuOf(rec.pid, rec),
     restarts: rec.restarts,
   };
 }

@@ -101,6 +101,25 @@ const dashPage = (user) => layout(
         <button onclick="sendInput()">Kirim</button>
       </div>
     </div>
+
+    <h2>File Manager</h2>
+    <div class="card">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
+        <span id="f-title" class="mut">Pilih server lalu klik Files</span>
+        <span id="f-path" class="mut" style="font-size:12px"></span>
+      </div>
+      <div id="f-list" class="mut" style="max-height:220px;overflow:auto">(kosong)</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input id="f-new" placeholder="nama file baru (mis. catatan.txt)">
+        <button onclick="newFile()">Buat File</button>
+        <button class="ghost" onclick="newFolder()">Folder Baru</button>
+      </div>
+      <textarea id="f-editor" class="console" style="height:140px;margin-top:8px;font-family:monospace" placeholder="pilih file untuk diedit..."></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button onclick="saveFile()">Simpan</button>
+        <button class="danger" onclick="deletePath()">Hapus</button>
+      </div>
+    </div>
   </div>
 <script>
 let current = null, ws = null;
@@ -124,13 +143,14 @@ async function loadServers(){
   if(!list.length){ tb.innerHTML = '<tr><td colspan="5" class="mut">belum ada server</td></tr>'; return; }
   tb.innerHTML = list.map(s => \`<tr>
     <td><b>\${s.name}</b></td><td>\${s.template}</td><td>\${s.port}</td>
-    <td>\${s.running ? Math.round((s.rss||0)/1048576) + ' MB' : '-'}</td>
+    <td>\${s.running ? Math.round((s.rss||0)/1048576) + ' MB · ' + Math.round(s.cpu||0) + '%' : '-'}</td>
     <td>\${s.running ? '<span class="badge b-on">running</span>' : '<span class="badge b-off">stopped</span>'}</td>
     <td class="right" style="white-space:nowrap">
       \${s.running
         ? \`<button class="danger" onclick="act(\${s.id},'stop')">Stop</button>\`
         : \`<button onclick="act(\${s.id},'start')">Start</button>\`}
       <button class="ghost" onclick="openConsole(\${s.id},'\${s.name}')">Console</button>
+      <button class="ghost" onclick="openFiles(\${s.id},'\${s.name}')">Files</button>
       <button class="danger" onclick="del(\${s.id})">Hapus</button>
     </td></tr>\`).join('');
 }
@@ -168,6 +188,71 @@ function sendInput(){
   ws.send(JSON.stringify({ type: 'input', data: inp.value }));
   inp.value = '';
 }
+// ── File manager ─────────────────────────────────────────
+let fServer = null, fDir = '', fFile = '';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function openFiles(id, name){
+  fServer = id; fDir = ''; fFile = '';
+  document.getElementById('f-title').textContent = name;
+  document.getElementById('f-editor').value = '';
+  loadFiles();
+}
+async function loadFiles(){
+  if (fServer === null) return;
+  const r = await api('/api/servers/' + fServer + '/files?path=' + encodeURIComponent(fDir));
+  document.getElementById('f-path').textContent = '/' + fDir;
+  const el = document.getElementById('f-list');
+  if (!r.entries) { el.textContent = r.error || '(kosong)'; return; }
+  const rows = [];
+  if (fDir) rows.push('<div style="padding:3px 0"><a href="#" onclick="navDir(\'..\');return false">.. (naik)</a></div>');
+  for (const e of r.entries) {
+    rows.push(
+      '<div style="display:flex;gap:8px;padding:3px 0;border-bottom:1px solid #1c2230">' +
+      '<a href="#" style="flex:1" data-n="' + esc(e.name) + '" onclick="' + (e.dir ? 'navDir' : 'editFile') + '(this.dataset.n);return false">' +
+      (e.dir ? '[dir] ' : '[file] ') + esc(e.name) + '</a>' +
+      '<span class="mut" style="font-size:12px">' + fmtBytes(e.size) + '</span></div>'
+    );
+  }
+  el.innerHTML = rows.join('') || '(folder kosong)';
+}
+function navDir(name){
+  if (name === '..') fDir = fDir.split('/').slice(0, -1).join('/');
+  else fDir = fDir ? fDir + '/' + name : name;
+  loadFiles();
+}
+async function editFile(name){
+  fFile = fDir ? fDir + '/' + name : name;
+  const r = await api('/api/servers/' + fServer + '/files/read?path=' + encodeURIComponent(fFile));
+  document.getElementById('f-editor').value = r.content ?? (r.error || '');
+}
+async function saveFile(){
+  if (!fFile) return alert('Pilih file dulu');
+  const r = await api('/api/servers/' + fServer + '/files/write', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({path: fFile, content: document.getElementById('f-editor').value})});
+  if (r.error) alert(r.error); else loadFiles();
+}
+async function deletePath(){
+  const target = fFile || fDir;
+  if (!target) return alert('Pilih file/folder dulu');
+  if (!confirm('Hapus ' + target + '?')) return;
+  await api('/api/servers/' + fServer + '/files?path=' + encodeURIComponent(target), {method:'DELETE'});
+  if (fFile === target) { fFile = ''; document.getElementById('f-editor').value = ''; }
+  loadFiles();
+}
+async function newFile(){
+  const name = document.getElementById('f-new').value.trim();
+  if (!name) return;
+  const target = fDir ? fDir + '/' + name : name;
+  const r = await api('/api/servers/' + fServer + '/files/write', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({path: target, content: ''})});
+  if (!r.error) { fFile = target; document.getElementById('f-new').value = ''; document.getElementById('f-editor').value = ''; loadFiles(); }
+}
+async function newFolder(){
+  const name = document.getElementById('f-new').value.trim();
+  if (!name) return;
+  await api('/api/servers/' + fServer + '/files/mkdir', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({path: fDir ? fDir + '/' + name : name})});
+  document.getElementById('f-new').value = '';
+  loadFiles();
+}
+
 loadStats(); loadServers(); setInterval(loadStats, 5000); setInterval(loadServers, 5000);
 </script>`,
   user
