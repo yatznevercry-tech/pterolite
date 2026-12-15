@@ -7,5 +7,6 @@ module.exports = {
   DATA_DIR: process.env.PANEL_DATA_DIR || path.join(__dirname, '..', 'data'),
   TEMPLATE_DIR: path.join(__dirname, 'templates'),
   SERVERS_DIR: path.join(process.env.PANEL_DATA_DIR || path.join(__dirname, '..', 'data'), 'servers'),
+  BACKUP_DIR: path.join(process.env.PANEL_DATA_DIR || path.join(__dirname, '..', 'data'), 'backups'),
   SESSION_TTL_MS: 12 * 60 * 60 * 1000,
 };

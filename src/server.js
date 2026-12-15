@@ -315,6 +315,214 @@ app.delete('/api/servers/:id/files', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+// ── Backup ──────────────────────────────────────────────
+const { execFileSync } = require('node:child_process');
+
+function backupDir(id) {
+  const d = path.join(config.BACKUP_DIR, String(id));
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+
+const stampName = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const validBackupName = (n) => /^[a-z0-9_.-]+\.tar\.gz$/i.test(String(n || ''));
+
+function createBackup(id) {
+  const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(id);
+  if (!s) return { error: 'Server tidak ditemukan' };
+  const dir = ensureServerDir(s);
+  const name = `${s.name}-${stampName()}.tar.gz`;
+  const dest = path.join(backupDir(id), name);
+  execFileSync('tar', ['czf', dest, '-C', dir, '.']);
+  return { ok: true, name, size: fs.statSync(dest).size };
+}
+
+function listBackups(id) {
+  const d = path.join(config.BACKUP_DIR, String(id));
+  if (!fs.existsSync(d)) return [];
+  return fs
+    .readdirSync(d)
+    .filter((f) => f.endsWith('.tar.gz'))
+    .map((f) => ({ name: f, size: fs.statSync(path.join(d, f)).size }))
+    .sort((a, b) => b.name.localeCompare(a.name));
+}
+
+async function uploadBackupGithub(id, name) {
+  const token = process.env.GITHUB_TOKEN;
+  const repo = process.env.GITHUB_REPO;
+  if (!token || !repo) return { error: 'GITHUB_TOKEN / GITHUB_REPO belum diatur' };
+  const file = path.join(config.BACKUP_DIR, String(id), name);
+  if (!fs.existsSync(file)) return { error: 'Backup tidak ada' };
+  const content = fs.readFileSync(file).toString('base64');
+  const res = await fetch(
+    `https://api.github.com/repos/${repo}/contents/backups/${encodeURIComponent(name)}`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        'user-agent': 'pterolite',
+      },
+      body: JSON.stringify({ message: `backup ${name}`, content }),
+    }
+  );
+  const data = await res.json();
+  return res.ok
+    ? { ok: true, url: data.content?.html_url }
+    : { error: data.message || `HTTP ${res.status}` };
+}
+
+app.get('/api/servers/:id/backups', requireAuth, (req, res) =>
+  res.json(listBackups(Number(req.params.id)))
+);
+
+app.post('/api/servers/:id/backups', requireAuth, (req, res) => {
+  const r = createBackup(Number(req.params.id));
+  if (r.ok) audit(req.user.username, 'backup.create', r.name);
+  res.json(r);
+});
+
+app.post('/api/servers/:id/backups/:name/upload', requireAuth, async (req, res) => {
+  if (!validBackupName(req.params.name)) return res.status(400).json({ error: 'Nama tidak valid' });
+  const r = await uploadBackupGithub(Number(req.params.id), req.params.name);
+  if (r.ok) audit(req.user.username, 'backup.github', req.params.name);
+  res.json(r);
+});
+
+app.post('/api/servers/:id/backups/:name/restore', requireAuth, (req, res) => {
+  if (!validBackupName(req.params.name)) return res.status(400).json({ error: 'Nama tidak valid' });
+  const id = Number(req.params.id);
+  if (wings.status(id).running) return res.status(400).json({ error: 'Hentikan server dulu' });
+  const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(id);
+  if (!s) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  const file = path.join(config.BACKUP_DIR, String(id), req.params.name);
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'Backup tidak ada' });
+  execFileSync('tar', ['xzf', file, '-C', ensureServerDir(s)]);
+  audit(req.user.username, 'backup.restore', req.params.name);
+  res.json({ ok: true });
+});
+
+app.delete('/api/servers/:id/backups/:name', requireAuth, (req, res) => {
+  if (!validBackupName(req.params.name)) return res.status(400).json({ error: 'Nama tidak valid' });
+  fs.rmSync(path.join(config.BACKUP_DIR, String(req.params.id), req.params.name), { force: true });
+  res.json({ ok: true });
+});
+
+// ── Notifikasi ─────────────────────────────────────────
+async function notify(text) {
+  const results = [];
+  const tg = process.env.TELEGRAM_BOT_TOKEN;
+  const chat = process.env.TELEGRAM_CHAT_ID;
+  if (tg && chat) {
+    try {
+      await fetch(`https://api.telegram.org/bot${tg}/sendMessage`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ chat_id: chat, text }),
+      });
+      results.push('telegram');
+    } catch {
+      /* abaikan */
+    }
+  }
+  const wh = process.env.NOTIFY_WEBHOOK;
+  if (wh) {
+    try {
+      await fetch(wh, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      results.push('webhook');
+    } catch {
+      /* abaikan */
+    }
+  }
+  return results.length ? { ok: true, channels: results } : { error: 'Belum ada kanal notifikasi (TELEGRAM_BOT_TOKEN/CHAT_ID atau NOTIFY_WEBHOOK)' };
+}
+
+app.post('/api/notify/test', requireAuth, async (req, res) => {
+  res.json(await notify('✅ Tes notifikasi dari PteroLite'));
+});
+
+wings.events.on('exit', ({ id, code }) => {
+  const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(id);
+  if (s && code !== 0) notify(`⚠️ Server ${s.name} berhenti (exit ${code})`);
+});
+
+// ── Jadwal otomatis ────────────────────────────────────
+app.get('/api/schedules', requireAuth, (req, res) => {
+  const rows = db
+    .prepare(
+      'SELECT s.*, sv.name AS server_name FROM schedules s LEFT JOIN servers sv ON sv.id = s.server_id ORDER BY s.id'
+    )
+    .all();
+  res.json(rows);
+});
+
+app.post('/api/schedules', requireAuth, (req, res) => {
+  const serverId = Number(req.body.server_id);
+  const action = String(req.body.action || 'backup');
+  const interval = Math.max(1, Number(req.body.interval_minutes) || 60);
+  if (!['backup', 'restart', 'start', 'stop'].includes(action))
+    return res.status(400).json({ error: 'Aksi tidak valid' });
+  const s = db.prepare('SELECT id FROM servers WHERE id = ?').get(serverId);
+  if (!s) return res.status(400).json({ error: 'Server tidak ada' });
+  db.prepare('INSERT INTO schedules (server_id, action, interval_minutes) VALUES (?,?,?)').run(
+    serverId,
+    action,
+    interval
+  );
+  audit(req.user.username, 'schedule.create', `${serverId}:${action}:${interval}m`);
+  res.json({ ok: true });
+});
+
+app.delete('/api/schedules/:id', requireAuth, (req, res) => {
+  db.prepare('DELETE FROM schedules WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+async function runSchedule(s) {
+  const srv = db.prepare('SELECT * FROM servers WHERE id = ?').get(s.server_id);
+  if (!srv) return;
+  if (s.action === 'backup') {
+    const r = createBackup(srv.id);
+    if (r.ok && process.env.GITHUB_REPO && process.env.GITHUB_TOKEN) {
+      await uploadBackupGithub(srv.id, r.name);
+    }
+    await notify(`🗄️ Backup ${srv.name}: ${r.ok ? r.name : r.error}`);
+  } else if (s.action === 'start') {
+    wings.start(srv.id, ensureServerDir(srv), srv.port, srv.memory_mb, {
+      autoRestart: !!srv.auto_restart,
+      maxRestarts: srv.max_restarts,
+    });
+  } else if (s.action === 'stop') {
+    wings.stop(srv.id);
+  } else if (s.action === 'restart') {
+    wings.stop(srv.id);
+    setTimeout(() => {
+      const now = db.prepare('SELECT * FROM servers WHERE id = ?').get(srv.id);
+      if (now) wings.start(now.id, ensureServerDir(now), now.port, now.memory_mb, { autoRestart: !!now.auto_restart, maxRestarts: now.max_restarts });
+    }, 6000);
+  }
+}
+
+setInterval(async () => {
+  const due = db
+    .prepare(
+      "SELECT * FROM schedules WHERE enabled = 1 AND (last_run IS NULL OR datetime(last_run, '+' || interval_minutes || ' minutes') <= datetime('now'))"
+    )
+    .all();
+  for (const s of due) {
+    db.prepare("UPDATE schedules SET last_run = datetime('now') WHERE id = ?").run(s.id);
+    try {
+      await runSchedule(s);
+    } catch (e) {
+      console.error('[schedule]', e.message);
+    }
+  }
+}, 60_000);
+
 // ── Start ─────────────────────────────────────────────────
 // ── WebSocket console ────────────────────────────────────
 const httpServer = http.createServer(app);

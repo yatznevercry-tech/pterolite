@@ -120,6 +120,29 @@ const dashPage = (user) => layout(
         <button class="danger" onclick="deletePath()">Hapus</button>
       </div>
     </div>
+
+    <h2>Backup</h2>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span id="b-title" class="mut">Pilih server lalu klik Backup</span>
+        <div style="display:flex;gap:8px">
+          <button onclick="doBackup()">Buat Backup</button>
+          <button class="ghost" onclick="testNotify()">Tes Notifikasi</button>
+        </div>
+      </div>
+      <div id="b-list" class="mut">(kosong)</div>
+    </div>
+
+    <h2>Jadwal Otomatis</h2>
+    <div class="card">
+      <form class="row" style="grid-template-columns:2fr 1.2fr .8fr auto" onsubmit="return addSchedule(event)">
+        <div><label>Server</label><select name="server_id" id="sch-server"></select></div>
+        <div><label>Aksi</label><select name="action"><option value="backup">backup</option><option value="restart">restart</option><option value="start">start</option><option value="stop">stop</option></select></div>
+        <div><label>Interval (menit)</label><input name="interval" type="number" value="60" min="1"></div>
+        <div><button type="submit">Tambah</button></div>
+      </form>
+      <div id="sch-list" style="margin-top:10px" class="mut">(belum ada jadwal)</div>
+    </div>
   </div>
 <script>
 let current = null, ws = null;
@@ -151,6 +174,7 @@ async function loadServers(){
         : \`<button onclick="act(\${s.id},'start')">Start</button>\`}
       <button class="ghost" onclick="openConsole(\${s.id},'\${s.name}')">Console</button>
       <button class="ghost" onclick="openFiles(\${s.id},'\${s.name}')">Files</button>
+      <button class="ghost" onclick="openBackup(\${s.id},'\${s.name}')">Backup</button>
       <button class="danger" onclick="del(\${s.id})">Hapus</button>
     </td></tr>\`).join('');
 }
@@ -253,7 +277,74 @@ async function newFolder(){
   loadFiles();
 }
 
-loadStats(); loadServers(); setInterval(loadStats, 5000); setInterval(loadServers, 5000);
+// ── Backup & jadwal ──────────────────────────────────────
+let bServer = null;
+async function openBackup(id, name){
+  bServer = id;
+  document.getElementById('b-title').textContent = name;
+  loadBackups();
+}
+async function loadBackups(){
+  if (bServer === null) return;
+  const list = await api('/api/servers/' + bServer + '/backups');
+  const el = document.getElementById('b-list');
+  el.innerHTML = list.length ? list.map(b =>
+    '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #1c2230">' +
+    '<span style="flex:1">' + esc(b.name) + '</span><span class="mut">' + fmtBytes(b.size) + '</span>' +
+    '<button class="ghost" onclick="restoreBackup(\'' + b.name + '\')">Restore</button>' +
+    '<button class="ghost" onclick="uploadBackup(\'' + b.name + '\')">Ke GitHub</button>' +
+    '<button class="danger" onclick="delBackup(\'' + b.name + '\')">Hapus</button></div>'
+  ).join('') : '(belum ada backup)';
+}
+async function doBackup(){
+  const r = await api('/api/servers/' + bServer + '/backups', {method:'POST'});
+  if (r.error) alert(r.error);
+  loadBackups();
+}
+async function uploadBackup(name){
+  const r = await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name) + '/upload', {method:'POST'});
+  alert(r.error || ('Ter-upload: ' + r.url));
+}
+async function restoreBackup(name){
+  if (!confirm('Restore ' + name + '? File server akan ditimpa.')) return;
+  const r = await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name) + '/restore', {method:'POST'});
+  alert(r.error || 'Restore selesai');
+}
+async function delBackup(name){
+  if (!confirm('Hapus backup?')) return;
+  await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name), {method:'DELETE'});
+  loadBackups();
+}
+async function testNotify(){
+  const r = await api('/api/notify/test', {method:'POST'});
+  alert(r.error || ('Terkirim via ' + (r.channels || []).join(', ')));
+}
+async function loadSchedules(){
+  const [list, servers] = await Promise.all([api('/api/schedules'), api('/api/servers')]);
+  document.getElementById('sch-server').innerHTML = servers.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
+  const el = document.getElementById('sch-list');
+  el.innerHTML = list.length ? list.map(s =>
+    '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #1c2230">' +
+    '<span style="flex:1">' + esc(s.server_name || ('#' + s.server_id)) + ' · ' + s.action + ' tiap ' + s.interval_minutes + ' menit</span>' +
+    '<span class="mut" style="font-size:12px">terakhir: ' + (s.last_run || '-') + '</span>' +
+    '<button class="danger" onclick="delSchedule(' + s.id + ')">Hapus</button></div>'
+  ).join('') : '(belum ada jadwal)';
+}
+async function addSchedule(ev){
+  ev.preventDefault();
+  const f = ev.target;
+  const r = await api('/api/schedules', {method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({server_id: Number(f.server_id.value), action: f.action.value, interval_minutes: Number(f.interval.value)})});
+  if (r.error) alert(r.error);
+  loadSchedules();
+  return false;
+}
+async function delSchedule(id){
+  await api('/api/schedules/' + id, {method:'DELETE'});
+  loadSchedules();
+}
+
+loadStats(); loadServers(); loadSchedules(); setInterval(loadStats, 5000); setInterval(loadServers, 5000);
 </script>`,
   user
 );
