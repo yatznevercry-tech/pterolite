@@ -63,5 +63,6 @@ if (!cols.includes('startup_cmd')) db.exec('ALTER TABLE servers ADD COLUMN start
 if (!cols.includes('env_json')) db.exec('ALTER TABLE servers ADD COLUMN env_json TEXT');
 if (!cols.includes('external')) db.exec('ALTER TABLE servers ADD COLUMN external INTEGER NOT NULL DEFAULT 0');
 if (!cols.includes('match_cmd')) db.exec('ALTER TABLE servers ADD COLUMN match_cmd TEXT');
+if (!cols.includes('log_file')) db.exec('ALTER TABLE servers ADD COLUMN log_file TEXT');
 
 module.exports = db;

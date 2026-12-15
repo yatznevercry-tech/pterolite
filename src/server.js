@@ -177,10 +177,11 @@ app.post('/api/servers', requireAuth, (req, res) => {
   if (req.body.external) {
     const match = String(req.body.match_cmd || '').trim();
     if (!match) return res.status(400).json({ error: 'Pola command line wajib diisi' });
+    const logFile = String(req.body.log_file || '').trim() || null;
     try {
       db.prepare(
-        'INSERT INTO servers (name, template, port, memory_mb, external, match_cmd) VALUES (?,?,?,?,?,?)'
-      ).run(name, 'external', 0, 0, 1, match);
+        'INSERT INTO servers (name, template, port, memory_mb, external, match_cmd, log_file) VALUES (?,?,?,?,?,?,?)'
+      ).run(name, 'external', 0, 0, 1, match, logFile);
     } catch {
       return res.status(400).json({ error: 'Nama sudah dipakai' });
     }
@@ -650,6 +651,51 @@ wss.on('connection', (ws, req) => {
   const id = Number(url.searchParams.get('id'));
   const srv = db.prepare('SELECT * FROM servers WHERE id = ?').get(id);
   if (!srv) return ws.close();
+
+  // Proses eksternal: console hanya membaca file log (read-only)
+  if (srv.external) {
+    const send = (line) => {
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'log', line }));
+    };
+    if (!srv.log_file) {
+      send('Proses eksternal hanya dipantau. Isi "log file" saat membuat pantauan untuk melihat console.');
+    } else if (!fs.existsSync(srv.log_file)) {
+      send(`File log tidak ditemukan: ${srv.log_file}`);
+    } else {
+      let offset = 0;
+      const pushNew = () => {
+        try {
+          const size = fs.statSync(srv.log_file).size;
+          if (size < offset) offset = 0; // file diputar
+          if (size === offset) return;
+          const fd = fs.openSync(srv.log_file, 'r');
+          const len = Math.min(size - offset, 65536);
+          const buf = Buffer.alloc(len);
+          fs.readSync(fd, buf, 0, len, offset);
+          fs.closeSync(fd);
+          offset += len;
+          for (const line of buf.toString('utf8').split('\n')) {
+            if (line.trim()) send(line.replace(/\x1b\[[0-9;]*m/g, ''));
+          }
+        } catch {
+          /* abaikan */
+        }
+      };
+      offset = Math.max(0, fs.statSync(srv.log_file).size - 20000);
+      pushNew();
+      const timer = setInterval(pushNew, 2000);
+      ws.on('close', () => clearInterval(timer));
+    }
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(String(raw));
+        if (msg.type === 'input') send('ERR input tidak tersedia untuk proses eksternal (hanya pantau)');
+      } catch {
+        /* abaikan */
+      }
+    });
+    return;
+  }
 
   // riwayat log
   for (const line of wings.logs(id)) ws.send(JSON.stringify({ type: 'log', line }));

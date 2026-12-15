@@ -4,48 +4,55 @@ const css = `
 :root{--bg:#0f1218;--card:#171c26;--line:#232b3a;--txt:#e6e9ef;--mut:#8b93a5;--acc:#4f8cff;--ok:#2ecc71;--warn:#f1c40f;--err:#e74c3c}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
 a{color:var(--acc);text-decoration:none}
-.top{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--card)}
-.brand{font-weight:700;letter-spacing:.5px}.brand span{color:var(--acc)}
-.wrap{max-width:1100px;margin:22px auto;padding:0 16px}
+.app{display:flex;min-height:100vh}
+.side{width:230px;background:var(--card);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;flex-shrink:0}
+.side .brand{font-weight:800;font-size:18px;letter-spacing:.5px;padding:4px 12px 14px}.side .brand span{color:var(--acc)}
+.side nav{display:flex;flex-direction:column;gap:4px}
+.side nav a{display:block;padding:10px 12px;border-radius:9px;color:var(--mut);font-size:14px;font-weight:600}
+.side nav a:hover{background:rgba(255,255,255,.04);color:var(--txt)}
+.side nav a.active{background:rgba(79,140,255,.14);color:var(--acc)}
+.side .foot{margin-top:auto;padding:10px 12px;font-size:13px;color:var(--mut);border-top:1px solid var(--line)}
+.main{flex:1;padding:24px 28px;max-width:1150px;width:100%}
+.page h1{font-size:20px;margin:0 0 4px}.page .sub{color:var(--mut);font-size:13px;margin:0 0 18px}
+.hidden{display:none!important}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .card .k{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
 .card .v{font-size:22px;font-weight:700;margin-top:6px}
 .card .s{color:var(--mut);font-size:12px;margin-top:4px}
-h2{font-size:16px;margin:24px 0 10px}
-table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+h2{font-size:15px;margin:22px 0 10px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
 th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
 tr:last-child td{border-bottom:none}
 .badge{padding:3px 9px;border-radius:20px;font-size:12px;font-weight:600}
 .b-on{background:rgba(46,204,113,.15);color:var(--ok)}.b-off{background:rgba(139,147,165,.15);color:var(--mut)}
-.b-err{background:rgba(231,76,60,.15);color:var(--err)}
-button{background:var(--acc);color:#fff;border:0;border-radius:7px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer}
 button.ghost{background:transparent;border:1px solid var(--line);color:var(--txt)}
 button.danger{background:transparent;border:1px solid var(--err);color:var(--err)}
 button:disabled{opacity:.4;cursor:not-allowed}
-input,select{background:#0d1016;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:8px 10px;font-size:14px;width:100%}
-form.row{display:grid;grid-template-columns:2fr 1.2fr .8fr .8fr auto;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+input,select,textarea{background:#0d1016;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px 11px;font-size:14px;width:100%}
 label{font-size:12px;color:var(--mut);display:block;margin-bottom:4px}
-.login{max-width:360px;margin:14vh auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:26px}
+form.row{display:grid;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+.login{max-width:360px;margin:14vh auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px}
 .login h1{margin:0 0 6px;font-size:20px}.login p{color:var(--mut);font-size:13px;margin:0 0 18px}
 .login input{margin-bottom:10px}.login button{width:100%;padding:10px}
 .err{color:var(--err);font-size:13px;margin-bottom:8px}
-pre.console{background:#0a0d12;border:1px solid var(--line);border-radius:10px;padding:12px;height:260px;overflow:auto;font-size:12.5px;line-height:1.5;white-space:pre-wrap}
+pre.console{background:#0a0d12;border:1px solid var(--line);border-radius:12px;padding:12px;height:300px;overflow:auto;font-size:12.5px;line-height:1.5;white-space:pre-wrap;margin:0}
 .mut{color:var(--mut)}.right{text-align:right}
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.toolbar select{width:auto;min-width:200px}
+@media(max-width:760px){.app{flex-direction:column}.side{width:100%;height:auto;position:static;flex-direction:row;flex-wrap:wrap;align-items:center}.side nav{flex-direction:row;flex-wrap:wrap}.side .foot{margin-left:auto;border:0;padding:0}.main{padding:16px}}
 `;
 
 const layout = (title, body, user) => `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} - ${config.PANEL_NAME}</title><style>${css}</style></head>
 <body>
-<div class="top">
-  <div class="brand">Ptero<span>Lite</span> <span class="mut" style="font-weight:400;font-size:12px">panel sandbox</span></div>
-  ${user ? `<div style="display:flex;gap:10px;align-items:center;font-size:13px"><span class="mut">${user.username}</span><button class="ghost" onclick="logout()">Keluar</button></div>` : ''}
-</div>
 ${body}
 ${user ? `<script>
 async function logout(){await fetch('/logout',{method:'POST'});location.href='/login'}
+document.querySelectorAll('[data-logout]').forEach(b => b.onclick = logout);
 </script>` : ''}
 </body></html>`;
 
@@ -65,104 +72,154 @@ const loginPage = (error = '') => layout(
 
 const dashPage = (user) => layout(
   'Dashboard',
-  `<div class="wrap">
-    <div class="grid" id="stats">
+  `<div class="app">
+  <aside class="side">
+    <div class="brand">Ptero<span>Lite</span></div>
+    <nav>
+      <a href="#dashboard" data-page="dashboard" class="active">Dashboard</a>
+      <a href="#servers" data-page="servers">Servers</a>
+      <a href="#console" data-page="console">Console</a>
+      <a href="#files" data-page="files">Files</a>
+      <a href="#backup" data-page="backup">Backup &amp; Jadwal</a>
+      <a href="#eggs" data-page="eggs">Eggs</a>
+    </nav>
+    <div class="foot">${user.username} · <a href="#" data-logout>keluar</a></div>
+  </aside>
+
+  <main class="main">
+
+  <!-- DASHBOARD -->
+  <section id="page-dashboard" class="page">
+    <h1>Dashboard</h1>
+    <p class="sub">Ringkasan sandbox dan panel PteroLite.</p>
+    <div class="grid">
       <div class="card"><div class="k">RAM</div><div class="v" id="s-ram">-</div><div class="s" id="s-ram2">memuat...</div></div>
       <div class="card"><div class="k">CPU</div><div class="v" id="s-cpu">-</div><div class="s">limit 1,25 core</div></div>
       <div class="card"><div class="k">Disk</div><div class="v" id="s-disk">-</div><div class="s" id="s-disk2">memuat...</div></div>
-      <div class="card"><div class="k">Uptime Panel</div><div class="v" id="s-up">-</div><div class="s">PteroLite v0.1</div></div>
-      <div class="card"><div class="k">Akses Publik</div><div class="v" id="s-tunnel" style="font-size:14px">-</div><div class="s">tunnel otomatis</div></div>
+      <div class="card"><div class="k">Uptime Panel</div><div class="v" id="s-up">-</div><div class="s">PteroLite v0.2</div></div>
+      <div class="card"><div class="k">Akses Publik</div><div class="v" id="s-tunnel" style="font-size:13px">-</div><div class="s">tunnel otomatis</div></div>
     </div>
+  </section>
+
+  <!-- SERVERS -->
+  <section id="page-servers" class="page hidden">
+    <h1>Servers</h1>
+    <p class="sub">Buat dan kelola server atau pantau proses yang sudah jalan.</p>
 
     <h2>Buat Server</h2>
-    <form class="row" onsubmit="return createServer(event)">
+    <form class="row" style="grid-template-columns:1.4fr 1.2fr 1fr .7fr .7fr auto" onsubmit="return createServer(event)">
       <div><label>Nama</label><input name="name" placeholder="bot-wa" required></div>
-      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java server)</option><option value="bedrock">bedrock (Bedrock server)</option><option value="node-bot">node-bot (bot WhatsApp JS)</option><option value="python-bot">python-bot (bot WhatsApp Python)</option></select></div>
+      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java)</option><option value="bedrock">bedrock (Bedrock)</option><option value="node-bot">node-bot (bot WA JS)</option><option value="python-bot">python-bot (bot WA Python)</option></select></div>
       <div><label>Egg (opsional)</label><select name="egg_id" id="egg-select" onchange="renderEggVars()"><option value="">-</option></select></div>
-      <div><label>Port</label><input name="port" type="number" placeholder="3001"></div>
+      <div><label>Port</label><input name="port" type="number" placeholder="auto"></div>
       <div><label>RAM (MB)</label><input name="memory" type="number" value="256"></div>
       <div><button type="submit">Buat</button></div>
       <div id="egg-vars" style="grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap"></div>
     </form>
-    <form class="row" style="grid-template-columns:2fr 2fr auto;margin-top:8px" onsubmit="return addExternal(event)">
-      <div><label>Pantau proses eksternal</label><input name="name" placeholder="nama pantauan (mis. bot-apex)" required></div>
-      <div><label>Pola command line</label><input name="match" placeholder="/root/projects/apex-md/index.js" required></div>
+
+    <h2>Pantau Proses Eksternal</h2>
+    <form class="row" style="grid-template-columns:1.4fr 2fr 2fr auto" onsubmit="return addExternal(event)">
+      <div><label>Nama pantauan</label><input name="name" placeholder="bot-apex" required></div>
+      <div><label>Pola command line</label><input name="match" placeholder="/root/projects/apex-md/index.js atau cwd:/folder" required></div>
+      <div><label>Log file (opsional)</label><input name="logfile" placeholder="/root/projects/apex-md/bot.log"></div>
       <div><button type="submit" class="ghost">Pantau</button></div>
     </form>
 
-    <h2>Server Saya</h2>
+    <h2>Daftar</h2>
     <table>
-      <thead><tr><th>Nama</th><th>Template</th><th>Port</th><th>RAM</th><th>Status</th><th class="right">Aksi</th></tr></thead>
-      <tbody id="servers"><tr><td colspan="5" class="mut">memuat...</td></tr></tbody>
+      <thead><tr><th>Nama</th><th>Tipe</th><th>Port</th><th>RAM · CPU</th><th>Status</th><th class="right">Aksi</th></tr></thead>
+      <tbody id="servers"><tr><td colspan="6" class="mut">memuat...</td></tr></tbody>
     </table>
+  </section>
 
-    <h2>Console</h2>
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span id="c-title" class="mut">Pilih server lalu klik Console</span>
-        <span id="c-state" class="badge b-off">offline</span>
-      </div>
-      <pre class="console" id="console">(kosong)</pre>
-      <div style="display:flex;gap:8px;margin-top:8px">
-        <input id="c-input" placeholder="kirim perintah ke server..." onkeydown="if(event.key==='Enter') sendInput()">
-        <button onclick="sendInput()">Kirim</button>
-      </div>
+  <!-- CONSOLE -->
+  <section id="page-console" class="page hidden">
+    <h1>Console</h1>
+    <p class="sub">Log live dan kirim perintah ke proses server.</p>
+    <div class="toolbar">
+      <select id="console-server" onchange="openConsole(this.value, this.selectedOptions[0]?.textContent)"><option value="">pilih server...</option></select>
+      <span id="c-state" class="badge b-off">offline</span>
+      <span id="c-title" class="mut"></span>
     </div>
+    <pre class="console" id="console">(kosong)</pre>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <input id="c-input" placeholder="kirim perintah ke server..." onkeydown="if(event.key==='Enter') sendInput()">
+      <button onclick="sendInput()">Kirim</button>
+    </div>
+  </section>
 
-    <h2>File Manager</h2>
+  <!-- FILES -->
+  <section id="page-files" class="page hidden">
+    <h1>File Manager</h1>
+    <p class="sub">Jelajahi dan edit file tiap server.</p>
+    <div class="toolbar">
+      <select id="files-server" onchange="openFiles(this.value, this.selectedOptions[0]?.textContent)"><option value="">pilih server...</option></select>
+      <span id="f-path" class="mut" style="font-size:12px"></span>
+      <span id="f-title" class="mut"></span>
+    </div>
     <div class="card">
-      <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
-        <span id="f-title" class="mut">Pilih server lalu klik Files</span>
-        <span id="f-path" class="mut" style="font-size:12px"></span>
-      </div>
-      <div id="f-list" class="mut" style="max-height:220px;overflow:auto">(kosong)</div>
+      <div id="f-list" class="mut" style="max-height:240px;overflow:auto">(kosong)</div>
       <div style="display:flex;gap:8px;margin-top:10px">
-        <input id="f-new" placeholder="nama file baru (mis. catatan.txt)">
+        <input id="f-new" placeholder="nama file/folder baru">
         <button onclick="newFile()">Buat File</button>
-        <button class="ghost" onclick="newFolder()">Folder Baru</button>
+        <button class="ghost" onclick="newFolder()">Folder</button>
       </div>
-      <textarea id="f-editor" class="console" style="height:140px;margin-top:8px;font-family:monospace" placeholder="pilih file untuk diedit..."></textarea>
+      <textarea id="f-editor" class="console" style="height:150px;margin-top:8px;font-family:monospace" placeholder="pilih file untuk diedit..."></textarea>
       <div style="display:flex;gap:8px;margin-top:8px">
         <button onclick="saveFile()">Simpan</button>
         <button class="danger" onclick="deletePath()">Hapus</button>
       </div>
     </div>
+  </section>
 
-    <h2>Backup</h2>
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span id="b-title" class="mut">Pilih server lalu klik Backup</span>
-        <div style="display:flex;gap:8px">
-          <button onclick="doBackup()">Buat Backup</button>
-          <button class="ghost" onclick="testNotify()">Tes Notifikasi</button>
-        </div>
-      </div>
-      <div id="b-list" class="mut">(kosong)</div>
+  <!-- BACKUP & JADWAL -->
+  <section id="page-backup" class="page hidden">
+    <h1>Backup &amp; Jadwal</h1>
+    <p class="sub">Backup per server (lokal / GitHub) dan tugas otomatis.</p>
+    <div class="toolbar">
+      <select id="backup-server" onchange="openBackup(this.value, this.selectedOptions[0]?.textContent)"><option value="">pilih server...</option></select>
+      <button onclick="doBackup()">Buat Backup</button>
+      <button class="ghost" onclick="testNotify()">Tes Notifikasi</button>
     </div>
+    <div class="card"><div id="b-list" class="mut">(kosong)</div></div>
 
     <h2>Jadwal Otomatis</h2>
-    <div class="card">
-      <form class="row" style="grid-template-columns:2fr 1.2fr .8fr auto" onsubmit="return addSchedule(event)">
-        <div><label>Server</label><select name="server_id" id="sch-server"></select></div>
-        <div><label>Aksi</label><select name="action"><option value="backup">backup</option><option value="restart">restart</option><option value="start">start</option><option value="stop">stop</option></select></div>
-        <div><label>Interval (menit)</label><input name="interval" type="number" value="60" min="1"></div>
-        <div><button type="submit">Tambah</button></div>
-      </form>
-      <div id="sch-list" style="margin-top:10px" class="mut">(belum ada jadwal)</div>
-    </div>
+    <form class="row" style="grid-template-columns:2fr 1.2fr .8fr auto" onsubmit="return addSchedule(event)">
+      <div><label>Server</label><select name="server_id" id="sch-server"></select></div>
+      <div><label>Aksi</label><select name="action"><option value="backup">backup</option><option value="restart">restart</option><option value="start">start</option><option value="stop">stop</option></select></div>
+      <div><label>Interval (menit)</label><input name="interval" type="number" value="60" min="1"></div>
+      <div><button type="submit">Tambah</button></div>
+    </form>
+    <div id="sch-list" class="mut">(belum ada jadwal)</div>
+  </section>
 
-    <h2>Egg (Pterodactyl)</h2>
-    <div class="card">
-      <div class="mut" style="margin-bottom:6px">Tempel JSON egg Pterodactyl (PTDL v1/v2). Startup, variabel, stop command, dan install script otomatis diterjemahkan.</div>
-      <textarea id="egg-json" class="console" style="height:110px;font-family:monospace" placeholder='{"name":"Paper","startup":"java -Xmx{{SERVER_MEMORY}}M -jar {{SERVER_JARFILE}}","config":{"stop":"stop"},"variables":[{"env_variable":"SERVER_JARFILE","default_value":"server.jar"}]}'></textarea>
-      <div style="display:flex;gap:8px;margin-top:8px"><button onclick="uploadEgg()">Upload Egg</button></div>
-      <div id="egg-list" class="mut" style="margin-top:10px">(belum ada egg)</div>
-    </div>
-  </div>
+  <!-- EGGS -->
+  <section id="page-eggs" class="page hidden">
+    <h1>Eggs</h1>
+    <p class="sub">Egg Pterodactyl (PTDL v1/v2): startup, variabel, stop command, dan install script otomatis diterjemahkan.</p>
+    <textarea id="egg-json" class="console" style="height:140px;font-family:monospace" placeholder='{"name":"Paper","startup":"java -Xmx{{SERVER_MEMORY}}M -jar {{SERVER_JARFILE}}","config":{"stop":"stop"},"variables":[{"env_variable":"SERVER_JARFILE","default_value":"server.jar"}]}'></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px"><button onclick="uploadEgg()">Upload Egg</button></div>
+    <div id="egg-list" class="mut" style="margin-top:12px">(belum ada egg)</div>
+  </section>
+
+  </main>
+</div>
+
 <script>
+// ── Navigasi halaman ─────────────────────────────────────
+function showPage(name){
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('hidden', p.id !== 'page-' + name));
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('active', a.dataset.page === name));
+  if (history.replaceState) history.replaceState(null, '', '#' + name);
+}
+document.querySelectorAll('nav a').forEach(a => a.onclick = (e) => { e.preventDefault(); showPage(a.dataset.page); });
+showPage((location.hash || '#dashboard').slice(1));
+
 let current = null, ws = null;
-async function api(url, opts){ const r = await fetch(url, opts); return r.json(); }
+const api = async (url, opts) => (await fetch(url, opts)).json();
 function fmtBytes(b){ const u=['B','KB','MB','GB','TB']; let i=0; while(b>=1024&&i<u.length-1){b/=1024;i++} return b.toFixed(1)+' '+u[i]; }
+
+// ── Statistik ────────────────────────────────────────────
 async function loadStats(){
   const s = await api('/api/status');
   document.getElementById('s-ram').textContent = fmtBytes(s.mem.used);
@@ -175,29 +232,45 @@ async function loadStats(){
     ? '<a href="' + s.tunnel + '" target="_blank">' + s.tunnel.replace('https://','') + '</a>'
     : '<span class="mut">tidak aktif</span>';
 }
+
+// ── Daftar server ───────────────────────────────────────
 async function loadServers(){
   const list = await api('/api/servers');
   const tb = document.getElementById('servers');
-  if(!list.length){ tb.innerHTML = '<tr><td colspan="5" class="mut">belum ada server</td></tr>'; return; }
-  tb.innerHTML = list.map(s => {
+  if(!list.length){ tb.innerHTML = '<tr><td colspan="6" class="mut">belum ada server</td></tr>'; }
+  else tb.innerHTML = list.map(s => {
     const ram = s.running ? Math.round((s.rss||0)/1048576) + ' MB · ' + Math.round(s.cpu||0) + '%' : '-';
     const badge = s.running ? '<span class="badge b-on">running</span>' : '<span class="badge b-off">stopped</span>';
     let acts = '';
     if (s.external) {
-      acts = '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
+      acts = '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openConsole(this.dataset.id,this.dataset.n);showPage(\\'console\\')">Console</button>' +
+             '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
     } else {
       acts = (s.running
           ? '<button class="danger" data-id="' + s.id + '" data-act="stop" onclick="act(this.dataset.id,this.dataset.act)">Stop</button>'
           : '<button data-id="' + s.id + '" data-act="start" onclick="act(this.dataset.id,this.dataset.act)">Start</button>') +
-        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openConsole(this.dataset.id,this.dataset.n)">Console</button>' +
-        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openFiles(this.dataset.id,this.dataset.n)">Files</button>' +
-        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openBackup(this.dataset.id,this.dataset.n)">Backup</button>' +
+        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openConsole(this.dataset.id,this.dataset.n);showPage(\\'console\\')">Console</button>' +
+        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openFiles(this.dataset.id,this.dataset.n);showPage(\\'files\\')">Files</button>' +
+        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openBackup(this.dataset.id,this.dataset.n);showPage(\\'backup\\')">Backup</button>' +
         (s.egg_id ? '<button class="ghost" data-id="' + s.id + '" onclick="installServer(this.dataset.id)">Install</button>' : '') +
         '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
     }
-    return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + s.template + '</td><td>' + s.port + '</td><td>' + ram + '</td><td>' + badge + '</td><td class="right" style="white-space:nowrap">' + acts + '</td></tr>';
+    return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + (s.external ? 'external' : s.template) + '</td><td>' + (s.external ? '-' : s.port) + '</td><td>' + ram + '</td><td>' + badge + '</td><td class="right" style="white-space:nowrap">' + acts + '</td></tr>';
   }).join('');
+
+  // isi pemilih server di tiap halaman
+  for (const [selId, fn] of [['console-server','openConsole'],['files-server','openFiles'],['backup-server','openBackup']]) {
+    const sel = document.getElementById(selId);
+    if (!sel) continue;
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">pilih server...</option>' +
+      list.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
+    sel.value = cur;
+  }
+  document.getElementById('sch-server').innerHTML =
+    list.filter(s => !s.external).map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
 }
+
 async function createServer(ev){
   ev.preventDefault(); const f = ev.target;
   const vars = {};
@@ -207,15 +280,28 @@ async function createServer(ev){
   if(res.error) alert(res.error); else { f.reset(); document.getElementById('egg-vars').innerHTML = ''; loadServers(); }
   return false;
 }
+
+async function addExternal(ev){
+  ev.preventDefault();
+  const f = ev.target;
+  const r = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:f.name.value, external:true, match_cmd:f.match.value, log_file:f.logfile.value})});
+  if (r.error) alert(r.error); else { f.reset(); loadServers(); }
+  return false;
+}
+
 async function act(id, action){
   const res = await api('/api/servers/'+id+'/'+action, {method:'POST'});
   if(res.error) alert(res.error);
   loadServers();
 }
 async function del(id){ if(!confirm('Hapus server?')) return; await api('/api/servers/'+id,{method:'DELETE'}); loadServers(); }
+
+// ── Console ─────────────────────────────────────────────
 function openConsole(id, name){
+  if (!id) return;
   current = id;
-  document.getElementById('c-title').textContent = name;
+  document.getElementById('console-server').value = id;
+  document.getElementById('c-title').textContent = name || '';
   const c = document.getElementById('console'); c.textContent = '';
   if (ws) { try { ws.close(); } catch {} }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -234,12 +320,15 @@ function sendInput(){
   ws.send(JSON.stringify({ type: 'input', data: inp.value }));
   inp.value = '';
 }
-// ── File manager ─────────────────────────────────────────
+
+// ── File manager ────────────────────────────────────────
 let fServer = null, fDir = '', fFile = '';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function openFiles(id, name){
+  if (!id) return;
   fServer = id; fDir = ''; fFile = '';
-  document.getElementById('f-title').textContent = name;
+  document.getElementById('files-server').value = id;
+  document.getElementById('f-title').textContent = name || '';
   document.getElementById('f-editor').value = '';
   loadFiles();
 }
@@ -299,11 +388,13 @@ async function newFolder(){
   loadFiles();
 }
 
-// ── Backup & jadwal ──────────────────────────────────────
+// ── Backup & jadwal ─────────────────────────────────────
 let bServer = null;
 async function openBackup(id, name){
+  if (!id) return;
   bServer = id;
-  document.getElementById('b-title').textContent = name;
+  document.getElementById('backup-server').value = id;
+  document.getElementById('b-list').dataset.name = name || '';
   loadBackups();
 }
 async function loadBackups(){
@@ -319,37 +410,23 @@ async function loadBackups(){
   ).join('') : '(belum ada backup)';
 }
 async function doBackup(){
+  if (!bServer) return alert('Pilih server dulu');
   const r = await api('/api/servers/' + bServer + '/backups', {method:'POST'});
   if (r.error) alert(r.error);
   loadBackups();
 }
-async function uploadBackup(name){
-  const r = await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name) + '/upload', {method:'POST'});
-  alert(r.error || ('Ter-upload: ' + r.url));
-}
-async function restoreBackup(name){
-  if (!confirm('Restore ' + name + '? File server akan ditimpa.')) return;
-  const r = await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name) + '/restore', {method:'POST'});
-  alert(r.error || 'Restore selesai');
-}
-async function delBackup(name){
-  if (!confirm('Hapus backup?')) return;
-  await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name), {method:'DELETE'});
-  loadBackups();
-}
-async function testNotify(){
-  const r = await api('/api/notify/test', {method:'POST'});
-  alert(r.error || ('Terkirim via ' + (r.channels || []).join(', ')));
-}
+async function uploadBackup(name){ const r = await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name) + '/upload', {method:'POST'}); alert(r.error || ('Ter-upload: ' + r.url)); }
+async function restoreBackup(name){ if (!confirm('Restore ' + name + '? File server akan ditimpa.')) return; const r = await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name) + '/restore', {method:'POST'}); alert(r.error || 'Restore selesai'); }
+async function delBackup(name){ if (!confirm('Hapus backup?')) return; await api('/api/servers/' + bServer + '/backups/' + encodeURIComponent(name), {method:'DELETE'}); loadBackups(); }
+async function testNotify(){ const r = await api('/api/notify/test', {method:'POST'}); alert(r.error || ('Terkirim via ' + (r.channels || []).join(', '))); }
 async function loadSchedules(){
-  const [list, servers] = await Promise.all([api('/api/schedules'), api('/api/servers')]);
-  document.getElementById('sch-server').innerHTML = servers.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
+  const list = await api('/api/schedules');
   const el = document.getElementById('sch-list');
   el.innerHTML = list.length ? list.map(s =>
     '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #1c2230">' +
     '<span style="flex:1">' + esc(s.server_name || ('#' + s.server_id)) + ' · ' + s.action + ' tiap ' + s.interval_minutes + ' menit</span>' +
     '<span class="mut" style="font-size:12px">terakhir: ' + (s.last_run || '-') + '</span>' +
-    '<button class="danger" onclick="delSchedule(' + s.id + ')">Hapus</button></div>'
+    '<button class="danger" data-id="' + s.id + '" onclick="delSchedule(this.dataset.id)">Hapus</button></div>'
   ).join('') : '(belum ada jadwal)';
 }
 async function addSchedule(ev){
@@ -361,12 +438,9 @@ async function addSchedule(ev){
   loadSchedules();
   return false;
 }
-async function delSchedule(id){
-  await api('/api/schedules/' + id, {method:'DELETE'});
-  loadSchedules();
-}
+async function delSchedule(id){ await api('/api/schedules/' + id, {method:'DELETE'}); loadSchedules(); }
 
-// ── Egg ──────────────────────────────────────────────────
+// ── Egg ─────────────────────────────────────────────────
 let eggCache = [];
 async function loadEggs(){
   eggCache = await api('/api/eggs');
@@ -378,7 +452,7 @@ async function loadEggs(){
   el.innerHTML = eggCache.length ? eggCache.map(e =>
     '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #1c2230">' +
     '<span style="flex:1">' + esc(e.name) + ' <span class="mut" style="font-size:12px">' + (e.variables || []).length + ' variabel' + (e.install_script ? ' · ada install' : '') + '</span></span>' +
-    '<button class="danger" onclick="delEgg(' + e.id + ')">Hapus</button></div>'
+    '<button class="danger" data-id="' + e.id + '" onclick="delEgg(this.dataset.id)">Hapus</button></div>'
   ).join('') : '(belum ada egg)';
 }
 function renderEggVars(){
@@ -401,11 +475,7 @@ async function uploadEgg(){
   document.getElementById('egg-json').value = '';
   loadEggs();
 }
-async function delEgg(id){
-  if (!confirm('Hapus egg?')) return;
-  await api('/api/eggs/' + id, {method:'DELETE'});
-  loadEggs();
-}
+async function delEgg(id){ if (!confirm('Hapus egg?')) return; await api('/api/eggs/' + id, {method:'DELETE'}); loadEggs(); }
 async function installServer(id){
   const c = document.getElementById('console');
   c.textContent = 'Menjalankan install script...';
@@ -414,15 +484,9 @@ async function installServer(id){
   c.scrollTop = c.scrollHeight;
 }
 
-async function addExternal(ev){
-  ev.preventDefault();
-  const f = ev.target;
-  const r = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:f.name.value, external:true, match_cmd:f.match.value})});
-  if (r.error) alert(r.error); else { f.reset(); loadServers(); }
-  return false;
-}
-
-loadStats(); loadServers(); loadSchedules(); loadEggs(); setInterval(loadStats, 5000); setInterval(loadServers, 5000);
+loadStats(); loadServers(); loadSchedules(); loadEggs();
+setInterval(loadStats, 5000);
+setInterval(loadServers, 10000);
 </script>`,
   user
 );
