@@ -40,6 +40,16 @@ CREATE TABLE IF NOT EXISTS schedules (
   enabled INTEGER NOT NULL DEFAULT 1,
   last_run TEXT
 );
+CREATE TABLE IF NOT EXISTS eggs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  description TEXT,
+  startup TEXT NOT NULL,
+  stop_command TEXT,
+  install_script TEXT,
+  variables TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 
 // Migrasi kolom baru (aman dijalankan berulang)
@@ -48,5 +58,8 @@ if (!cols.includes('auto_restart'))
   db.exec('ALTER TABLE servers ADD COLUMN auto_restart INTEGER NOT NULL DEFAULT 1');
 if (!cols.includes('max_restarts'))
   db.exec('ALTER TABLE servers ADD COLUMN max_restarts INTEGER NOT NULL DEFAULT 5');
+if (!cols.includes('egg_id')) db.exec('ALTER TABLE servers ADD COLUMN egg_id INTEGER');
+if (!cols.includes('startup_cmd')) db.exec('ALTER TABLE servers ADD COLUMN startup_cmd TEXT');
+if (!cols.includes('env_json')) db.exec('ALTER TABLE servers ADD COLUMN env_json TEXT');
 
 module.exports = db;

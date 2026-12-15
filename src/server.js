@@ -171,8 +171,13 @@ app.post('/api/servers', requireAuth, (req, res) => {
     .replace(/[^a-z0-9_-]/g, '-');
   if (!name) return res.status(400).json({ error: 'Nama wajib diisi' });
 
-  const template = String(req.body.template || 'hello');
-  if (!fs.existsSync(path.join(config.TEMPLATE_DIR, template))) {
+  let template = String(req.body.template || 'hello');
+  let eggRow = null;
+  if (req.body.egg_id) {
+    eggRow = db.prepare('SELECT * FROM eggs WHERE id = ?').get(Number(req.body.egg_id));
+    if (!eggRow) return res.status(400).json({ error: 'Egg tidak ada' });
+    template = 'egg';
+  } else if (!fs.existsSync(path.join(config.TEMPLATE_DIR, template))) {
     return res.status(400).json({ error: 'Template tidak ada' });
   }
 
@@ -187,17 +192,38 @@ app.post('/api/servers', requireAuth, (req, res) => {
   }
 
   const memory = Math.max(64, Math.min(2048, Number(req.body.memory) || 256));
+
+  // Terjemahkan egg Pterodactyl: variabel -> env, startup -> perintah nyata
+  let startupCmd = null;
+  let envJson = null;
+  if (eggRow) {
+    const vars = JSON.parse(eggRow.variables || '[]');
+    const input = req.body.variables || {};
+    const env = {};
+    for (const v of vars) env[v.env_variable] = input[v.env_variable] ?? v.default_value ?? '';
+    env.SERVER_PORT = String(port);
+    env.SERVER_MEMORY = String(memory);
+    env.SERVER_IP = '0.0.0.0';
+    env.TZ = 'Asia/Jakarta';
+    startupCmd = String(eggRow.startup).replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, k) =>
+      env[k] !== undefined ? env[k] : ''
+    );
+    envJson = JSON.stringify(env);
+  }
+
   let id;
   try {
     const info = db
-      .prepare('INSERT INTO servers (name, template, port, memory_mb) VALUES (?,?,?,?)')
-      .run(name, template, port, memory);
+      .prepare(
+        'INSERT INTO servers (name, template, port, memory_mb, egg_id, startup_cmd, env_json) VALUES (?,?,?,?,?,?,?)'
+      )
+      .run(name, template, port, memory, eggRow?.id || null, startupCmd, envJson);
     id = Number(info.lastInsertRowid);
   } catch {
     return res.status(400).json({ error: 'Nama sudah dipakai' });
   }
   ensureServerDir({ id, template });
-  audit(req.user.username, 'server.create', `${name} port ${port}`);
+  audit(req.user.username, 'server.create', `${name} port ${port}${eggRow ? ` egg ${eggRow.name}` : ''}`);
   res.json({ ok: true, port });
 });
 
@@ -213,9 +239,13 @@ app.delete('/api/servers/:id', requireAuth, (req, res) => {
 app.post('/api/servers/:id/start', requireAuth, (req, res) => {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
+  const egg = s.egg_id ? db.prepare('SELECT * FROM eggs WHERE id = ?').get(s.egg_id) : null;
   const r = wings.start(s.id, ensureServerDir(s), s.port, s.memory_mb, {
     autoRestart: !!s.auto_restart,
     maxRestarts: s.max_restarts,
+    startupCmd: s.startup_cmd || undefined,
+    env: s.env_json ? JSON.parse(s.env_json) : undefined,
+    stopCommand: egg?.stop_command || undefined,
   });
   audit(req.user.username, 'server.start', s.name);
   res.json(r);
@@ -524,6 +554,66 @@ setInterval(async () => {
 }, 60_000);
 
 // ── Start ─────────────────────────────────────────────────
+// ── Egg Pterodactyl ─────────────────────────────────────
+function parseEgg(egg) {
+  const meta = egg.meta || {};
+  return {
+    name: egg.name || meta.name || 'Egg tanpa nama',
+    description: egg.description || meta.description || '',
+    startup: egg.startup || '',
+    stop: egg.config?.stop || egg.stop || '',
+    install: egg.scripts?.installation?.script || '',
+    variables: egg.variables || [],
+  };
+}
+
+app.get('/api/eggs', requireAuth, (req, res) => {
+  const rows = db
+    .prepare('SELECT id, name, description, startup, stop_command, install_script, variables, created_at FROM eggs ORDER BY id')
+    .all();
+  res.json(rows.map((e) => ({ ...e, variables: e.variables ? JSON.parse(e.variables) : [] })));
+});
+
+app.post('/api/eggs', requireAuth, (req, res) => {
+  try {
+    const p = parseEgg(req.body || {});
+    if (!p.startup) return res.status(400).json({ error: 'Egg harus punya field startup' });
+    const info = db
+      .prepare('INSERT INTO eggs (name, description, startup, stop_command, install_script, variables) VALUES (?,?,?,?,?,?)')
+      .run(p.name, p.description, p.startup, p.stop, p.install, JSON.stringify(p.variables));
+    audit(req.user.username, 'egg.create', p.name);
+    res.json({ ok: true, id: Number(info.lastInsertRowid) });
+  } catch (e) {
+    res.status(400).json({ error: 'Egg tidak valid: ' + e.message });
+  }
+});
+
+app.delete('/api/eggs/:id', requireAuth, (req, res) => {
+  db.prepare('DELETE FROM eggs WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+app.post('/api/servers/:id/install', requireAuth, (req, res) => {
+  const s = getServer(req);
+  if (!s) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  const egg = s.egg_id ? db.prepare('SELECT * FROM eggs WHERE id = ?').get(s.egg_id) : null;
+  if (!egg?.install_script) return res.status(400).json({ error: 'Egg ini tidak punya install script' });
+  const { spawnSync } = require('node:child_process');
+  const env = { ...process.env, ...(s.env_json ? JSON.parse(s.env_json) : {}) };
+  const r = spawnSync('bash', ['-c', egg.install_script], {
+    cwd: ensureServerDir(s),
+    env,
+    timeout: 180000,
+    encoding: 'utf8',
+  });
+  audit(req.user.username, 'server.install', s.name);
+  res.json({
+    ok: r.status === 0,
+    status: r.status,
+    output: ((r.stdout || '') + (r.stderr || '')).slice(-6000) || '(tanpa output)',
+  });
+});
+
 // ── WebSocket console ────────────────────────────────────
 const httpServer = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true });

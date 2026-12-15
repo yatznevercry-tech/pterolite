@@ -77,10 +77,12 @@ const dashPage = (user) => layout(
     <h2>Buat Server</h2>
     <form class="row" onsubmit="return createServer(event)">
       <div><label>Nama</label><input name="name" placeholder="bot-wa" required></div>
-      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java server)</option></select></div>
+      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java server)</option><option value="bedrock">bedrock (Bedrock server)</option></select></div>
+      <div><label>Egg (opsional)</label><select name="egg_id" id="egg-select" onchange="renderEggVars()"><option value="">-</option></select></div>
       <div><label>Port</label><input name="port" type="number" placeholder="3001"></div>
       <div><label>RAM (MB)</label><input name="memory" type="number" value="256"></div>
       <div><button type="submit">Buat</button></div>
+      <div id="egg-vars" style="grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap"></div>
     </form>
 
     <h2>Server Saya</h2>
@@ -143,6 +145,14 @@ const dashPage = (user) => layout(
       </form>
       <div id="sch-list" style="margin-top:10px" class="mut">(belum ada jadwal)</div>
     </div>
+
+    <h2>Egg (Pterodactyl)</h2>
+    <div class="card">
+      <div class="mut" style="margin-bottom:6px">Tempel JSON egg Pterodactyl (PTDL v1/v2). Startup, variabel, stop command, dan install script otomatis diterjemahkan.</div>
+      <textarea id="egg-json" class="console" style="height:110px;font-family:monospace" placeholder='{"name":"Paper","startup":"java -Xmx{{SERVER_MEMORY}}M -jar {{SERVER_JARFILE}}","config":{"stop":"stop"},"variables":[{"env_variable":"SERVER_JARFILE","default_value":"server.jar"}]}'></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px"><button onclick="uploadEgg()">Upload Egg</button></div>
+      <div id="egg-list" class="mut" style="margin-top:10px">(belum ada egg)</div>
+    </div>
   </div>
 <script>
 let current = null, ws = null;
@@ -175,14 +185,17 @@ async function loadServers(){
       <button class="ghost" onclick="openConsole(\${s.id},'\${s.name}')">Console</button>
       <button class="ghost" onclick="openFiles(\${s.id},'\${s.name}')">Files</button>
       <button class="ghost" onclick="openBackup(\${s.id},'\${s.name}')">Backup</button>
+      \${s.egg_id ? \`<button class="ghost" onclick="installServer(\${s.id})">Install</button>\` : ''}
       <button class="danger" onclick="del(\${s.id})">Hapus</button>
     </td></tr>\`).join('');
 }
 async function createServer(ev){
   ev.preventDefault(); const f = ev.target;
+  const vars = {};
+  document.querySelectorAll('#egg-vars input').forEach(i => { vars[i.dataset.env] = i.value; });
   const res = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({name:f.name.value, template:f.template.value, port:f.port.value, memory:f.memory.value})});
-  if(res.error) alert(res.error); else { f.reset(); loadServers(); }
+    body: JSON.stringify({name:f.name.value, template:f.template.value, port:f.port.value, memory:f.memory.value, egg_id: f.egg_id.value || undefined, variables: vars})});
+  if(res.error) alert(res.error); else { f.reset(); document.getElementById('egg-vars').innerHTML = ''; loadServers(); }
   return false;
 }
 async function act(id, action){
@@ -344,7 +357,55 @@ async function delSchedule(id){
   loadSchedules();
 }
 
-loadStats(); loadServers(); loadSchedules(); setInterval(loadStats, 5000); setInterval(loadServers, 5000);
+// ── Egg ──────────────────────────────────────────────────
+let eggCache = [];
+async function loadEggs(){
+  eggCache = await api('/api/eggs');
+  const sel = document.getElementById('egg-select');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">-</option>' + eggCache.map(e => '<option value="' + e.id + '">' + esc(e.name) + '</option>').join('');
+  sel.value = cur;
+  const el = document.getElementById('egg-list');
+  el.innerHTML = eggCache.length ? eggCache.map(e =>
+    '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #1c2230">' +
+    '<span style="flex:1">' + esc(e.name) + ' <span class="mut" style="font-size:12px">' + (e.variables || []).length + ' variabel' + (e.install_script ? ' · ada install' : '') + '</span></span>' +
+    '<button class="danger" onclick="delEgg(' + e.id + ')">Hapus</button></div>'
+  ).join('') : '(belum ada egg)';
+}
+function renderEggVars(){
+  const id = Number(document.getElementById('egg-select').value);
+  const egg = eggCache.find(e => e.id === id);
+  const el = document.getElementById('egg-vars');
+  if (!egg) { el.innerHTML = ''; return; }
+  el.innerHTML = (egg.variables || []).filter(v => v.user_viewable !== false).map(v =>
+    '<div style="min-width:180px;flex:1"><label>' + esc(v.name || v.env_variable) + '</label>' +
+    '<input data-env="' + esc(v.env_variable) + '" value="' + esc(v.default_value ?? '') + '"></div>'
+  ).join('');
+}
+async function uploadEgg(){
+  const raw = document.getElementById('egg-json').value.trim();
+  if (!raw) return;
+  let egg;
+  try { egg = JSON.parse(raw); } catch (e) { return alert('JSON tidak valid: ' + e.message); }
+  const r = await api('/api/eggs', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(egg)});
+  if (r.error) return alert(r.error);
+  document.getElementById('egg-json').value = '';
+  loadEggs();
+}
+async function delEgg(id){
+  if (!confirm('Hapus egg?')) return;
+  await api('/api/eggs/' + id, {method:'DELETE'});
+  loadEggs();
+}
+async function installServer(id){
+  const c = document.getElementById('console');
+  c.textContent = 'Menjalankan install script...';
+  const r = await api('/api/servers/' + id + '/install', {method:'POST'});
+  c.textContent = r.output || r.error || '(selesai)';
+  c.scrollTop = c.scrollHeight;
+}
+
+loadStats(); loadServers(); loadSchedules(); loadEggs(); setInterval(loadStats, 5000); setInterval(loadServers, 5000);
 </script>`,
   user
 );

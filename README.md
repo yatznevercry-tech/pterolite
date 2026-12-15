@@ -61,6 +61,9 @@ src/templates/     template server (hello = web demo)
 - [x] M3: statistik per server (RAM/CPU), file manager per server (folder terisolasi, anti path-traversal)
 - [x] M4: backup lokal + upload GitHub, jadwal otomatis (backup/restart/start/stop), notifikasi webhook/Telegram
 - [ ] M5: template bot WA/TG, kuota disk per server, polish
+  - [x] template `minecraft` (Java server via Mojang, console ke stdin, stop via perintah stop)
+  - [x] template `bedrock` (Bedrock Dedicated Server resmi Mojang)
+  - [x] dukungan egg Pterodactyl (PTDL v1/v2): startup, variabel, stop command, install script
 
 ## Isolasi per server (tanpa Docker/namespace)
 

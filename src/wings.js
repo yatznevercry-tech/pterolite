@@ -64,14 +64,23 @@ function start(id, dir, port, memoryMb, opts = {}) {
   const envAllow = ['PATH', 'HOME', 'USER', 'LANG', 'TZ', 'NODE_ENV', 'SHELL', 'TERM'];
   const env = {};
   for (const k of envAllow) if (process.env[k] !== undefined) env[k] = process.env[k];
+  if (opts.env) Object.assign(env, opts.env); // variabel egg
   env.PORT = String(port);
+  env.SERVER_PORT = String(port);
   env.MEMORY_MB = String(memoryMb);
+  env.SERVER_MEMORY = String(memoryMb);
+  env.SERVER_IP = '0.0.0.0';
 
-  const proc = spawn(
-    'nice',
-    ['-n', '10', process.execPath, `--max-old-space-size=${Math.max(64, memoryMb)}`, 'index.js'],
-    { cwd: dir, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] }
-  );
+  let bin = 'nice';
+  let binArgs;
+  if (opts.startupCmd) {
+    // Egg Pterodactyl: startup command dijalankan via bash
+    binArgs = ['-n', '10', 'bash', '-c', opts.startupCmd];
+  } else {
+    binArgs = ['-n', '10', process.execPath, `--max-old-space-size=${Math.max(64, memoryMb)}`, 'index.js'];
+  }
+
+  const proc = spawn(bin, binArgs, { cwd: dir, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
 
   const rec = {
     proc,
@@ -87,6 +96,9 @@ function start(id, dir, port, memoryMb, opts = {}) {
     dir,
     port,
     memoryMb,
+    stopCommand: opts.stopCommand || null,
+    startupCmd: opts.startupCmd || null,
+    envVars: opts.env || null,
     exitCode: null,
   };
   running.set(id, rec);
@@ -117,6 +129,9 @@ function start(id, dir, port, memoryMb, opts = {}) {
             restarts: rec.restarts + 1,
             maxRestarts: rec.maxRestarts,
             autoRestart: true,
+            startupCmd: rec.startupCmd || undefined,
+            env: rec.envVars || undefined,
+            stopCommand: rec.stopCommand || undefined,
           });
         }
       }, 3000);
@@ -142,6 +157,25 @@ function stop(id) {
   const rec = running.get(id);
   if (!rec || rec.exited) return { error: 'Server tidak berjalan' };
   rec.manualStop = true;
+  if (rec.stopCommand) {
+    // Egg dengan perintah stop khusus (mis. "stop" untuk Minecraft)
+    pushLog(id, rec, `Mengirim perintah stop "${rec.stopCommand}"...`);
+    try {
+      rec.proc.stdin.write(rec.stopCommand + '\n');
+    } catch {
+      /* abaikan */
+    }
+    setTimeout(() => {
+      if (!rec.exited) {
+        pushLog(id, rec, 'Masih hidup, SIGTERM...');
+        killTree(rec, 'SIGTERM');
+      }
+    }, 15000);
+    setTimeout(() => {
+      if (!rec.exited) killTree(rec, 'SIGKILL');
+    }, 35000);
+    return { ok: true };
+  }
   pushLog(id, rec, 'Stop diminta (SIGTERM)...');
   killTree(rec, 'SIGTERM');
   setTimeout(() => {
