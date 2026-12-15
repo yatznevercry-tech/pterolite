@@ -15,7 +15,7 @@ panel_port() {
 }
 
 get_url() {
-  grep -aoE 'https://[a-z0-9-]+\.(app\.)?lhr\.life' "$LOG" 2>/dev/null | tail -1
+  grep -aoE 'https://[a-z0-9-]+\.(trycloudflare\.com|app\.lhr\.life|lhr\.life)' "$LOG" 2>/dev/null | tail -1
 }
 
 is_running() {
@@ -30,13 +30,19 @@ start() {
     return 0
   fi
   : >"$LOG"
-  setsid nohup ssh \
-    -o StrictHostKeyChecking=no \
-    -o UserKnownHostsFile=/dev/null \
-    -o ServerAliveInterval=30 \
-    -o ExitOnForwardFailure=yes \
-    -R 80:localhost:"$(panel_port)" \
-    nokey@localhost.run >>"$LOG" 2>&1 </dev/null &
+  if command -v cloudflared >/dev/null 2>&1; then
+    # Pilihan utama: Cloudflare quick tunnel (lebih stabil)
+    setsid nohup cloudflared tunnel --url "http://127.0.0.1:$(panel_port)" >>"$LOG" 2>&1 </dev/null &
+  else
+    # Fallback: SSH tunnel lokal tanpa akun
+    setsid nohup ssh \
+      -o StrictHostKeyChecking=no \
+      -o UserKnownHostsFile=/dev/null \
+      -o ServerAliveInterval=30 \
+      -o ExitOnForwardFailure=yes \
+      -R 80:localhost:"$(panel_port)" \
+      nokey@localhost.run >>"$LOG" 2>&1 </dev/null &
+  fi
   echo $! >"$PIDFILE"
 
   local url=""
@@ -45,6 +51,27 @@ start() {
     url=$(get_url || true)
     [ -n "$url" ] && break
   done
+
+  # Cloudflare bisa menolak (429) dari IP bersama -> fallback ke localhost.run
+  if [ -z "$url" ] && command -v cloudflared >/dev/null 2>&1; then
+    echo "Cloudflare tidak memberi URL, beralih ke localhost.run..."
+    kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+    : >"$LOG"
+    setsid nohup ssh \
+      -o StrictHostKeyChecking=no \
+      -o UserKnownHostsFile=/dev/null \
+      -o ServerAliveInterval=30 \
+      -o ExitOnForwardFailure=yes \
+      -R 80:localhost:"$(panel_port)" \
+      nokey@localhost.run >>"$LOG" 2>&1 </dev/null &
+    echo $! >"$PIDFILE"
+    for _ in $(seq 1 25); do
+      sleep 1
+      url=$(get_url || true)
+      [ -n "$url" ] && break
+    done
+  fi
+
   if [ -n "$url" ]; then
     echo "Tunnel aktif: $url"
   else
