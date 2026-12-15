@@ -77,7 +77,7 @@ const dashPage = (user) => layout(
     <h2>Buat Server</h2>
     <form class="row" onsubmit="return createServer(event)">
       <div><label>Nama</label><input name="name" placeholder="bot-wa" required></div>
-      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option></select></div>
+      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java server)</option></select></div>
       <div><label>Port</label><input name="port" type="number" placeholder="3001"></div>
       <div><label>RAM (MB)</label><input name="memory" type="number" value="256"></div>
       <div><button type="submit">Buat</button></div>
