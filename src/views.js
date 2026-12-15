@@ -250,7 +250,7 @@ async function loadFiles(){
   const el = document.getElementById('f-list');
   if (!r.entries) { el.textContent = r.error || '(kosong)'; return; }
   const rows = [];
-  if (fDir) rows.push('<div style="padding:3px 0"><a href="#" onclick="navDir(\'..\');return false">.. (naik)</a></div>');
+  if (fDir) rows.push('<div style="padding:3px 0"><a href="#" data-n=".." onclick="navDir(this.dataset.n);return false">.. (naik)</a></div>');
   for (const e of r.entries) {
     rows.push(
       '<div style="display:flex;gap:8px;padding:3px 0;border-bottom:1px solid #1c2230">' +
@@ -313,9 +313,9 @@ async function loadBackups(){
   el.innerHTML = list.length ? list.map(b =>
     '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #1c2230">' +
     '<span style="flex:1">' + esc(b.name) + '</span><span class="mut">' + fmtBytes(b.size) + '</span>' +
-    '<button class="ghost" onclick="restoreBackup(\'' + b.name + '\')">Restore</button>' +
-    '<button class="ghost" onclick="uploadBackup(\'' + b.name + '\')">Ke GitHub</button>' +
-    '<button class="danger" onclick="delBackup(\'' + b.name + '\')">Hapus</button></div>'
+    '<button class="ghost" data-n="' + b.name + '" onclick="restoreBackup(this.dataset.n)">Restore</button>' +
+    '<button class="ghost" data-n="' + b.name + '" onclick="uploadBackup(this.dataset.n)">Ke GitHub</button>' +
+    '<button class="danger" data-n="' + b.name + '" onclick="delBackup(this.dataset.n)">Hapus</button></div>'
   ).join('') : '(belum ada backup)';
 }
 async function doBackup(){
