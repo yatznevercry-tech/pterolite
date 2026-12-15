@@ -214,8 +214,86 @@ function status(id) {
 
 const logs = (id) => running.get(id)?.logs || [];
 
+// ── Pantau proses eksternal (mis. bot WhatsApp yang sudah jalan) ──
+const extCpu = new Map();
+
+function findPidByMatch(pattern) {
+  if (!pattern) return null;
+  const byCwd = pattern.startsWith('cwd:');
+  const target = byCwd ? pattern.slice(4) : pattern;
+  let dirs = [];
+  try {
+    dirs = fs.readdirSync('/proc');
+  } catch {
+    return null;
+  }
+  let bestPid = null;
+  let bestRss = -1;
+  for (const d of dirs) {
+    if (!/^\d+$/.test(d)) continue;
+    const pid = Number(d);
+    let cmd = '';
+    try {
+      cmd = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').replace(/\0/g, ' ').trim();
+    } catch {
+      continue;
+    }
+    if (byCwd) {
+      let cwd = '';
+      try {
+        cwd = fs.readlinkSync(`/proc/${d}/cwd`);
+      } catch {
+        continue;
+      }
+      if (cwd !== target) continue;
+      // untuk satu folder bisa banyak proses: pilih pemakai memori terbesar
+      const rss = rssOf(pid);
+      if (rss > bestRss) {
+        bestRss = rss;
+        bestPid = pid;
+      }
+      continue;
+    }
+    if (!cmd) continue;
+    if (!cmd.includes(target)) continue;
+    // hindari menangkap proses pencari pola itu sendiri
+    if (/grep|awk|sed /.test(cmd) && !cmd.includes('node ')) continue;
+    return pid;
+  }
+  return byCwd ? bestPid : null;
+}
+
+function statusExternal(pattern) {
+  const pid = findPidByMatch(pattern);
+  if (!pid) return { running: false };
+  let rec = extCpu.get(pattern);
+  if (!rec) {
+    rec = {};
+    extCpu.set(pattern, rec);
+  }
+  let cpu = 0;
+  let uptime = 0;
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    const ticks = Number(rest[11]) + Number(rest[12]);
+    const now = Date.now();
+    if (rec.last) {
+      const dt = (now - rec.last.at) / 1000;
+      if (dt > 0) cpu = Math.max(0, ((ticks - rec.last.ticks) / 100 / dt) * 100);
+    }
+    rec.last = { ticks, at: now };
+    const startTicks = Number(rest[19]);
+    const btime = Number((fs.readFileSync('/proc/stat', 'utf8').match(/btime (\d+)/) || [])[1] || 0);
+    if (btime) uptime = Math.max(0, Math.floor(Date.now() / 1000 - (btime + startTicks / 100)));
+  } catch {
+    /* abaikan */
+  }
+  return { running: true, pid, rss: rssOf(pid), cpu, uptime };
+}
+
 function stopAll() {
   for (const [id, rec] of running) if (!rec.exited) stop(id);
 }
 
-module.exports = { start, stop, input, status, logs, events, stopAll };
+module.exports = { start, stop, input, status, logs, events, stopAll, statusExternal };

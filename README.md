@@ -63,6 +63,8 @@ src/templates/     template server (hello = web demo)
 - [ ] M5: template bot WA/TG, kuota disk per server, polish
   - [x] template `minecraft` (Java server via Mojang, console ke stdin, stop via perintah stop)
   - [x] template `bedrock` (Bedrock Dedicated Server resmi Mojang)
+  - [x] template `node-bot` & `python-bot` (npm install / pip install otomatis, console ke stdin)
+  - [x] pemantauan proses eksternal (cwd: atau potongan command line) di dashboard
   - [x] dukungan egg Pterodactyl (PTDL v1/v2): startup, variabel, stop command, install script
 
 ## Isolasi per server (tanpa Docker/namespace)

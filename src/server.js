@@ -124,7 +124,9 @@ function serverRows() {
   return db
     .prepare('SELECT * FROM servers ORDER BY id')
     .all()
-    .map((s) => ({ ...s, ...wings.status(s.id) }));
+    .map((s) =>
+      s.external ? { ...s, ...wings.statusExternal(s.match_cmd) } : { ...s, ...wings.status(s.id) }
+    );
 }
 
 // ── Folder kerja per server (isolasi file antar server) ──
@@ -143,7 +145,7 @@ function ensureServerDir(srv) {
 }
 
 // migrasi: pastikan folder tiap server ada
-for (const s of db.prepare('SELECT * FROM servers').all()) ensureServerDir(s);
+for (const s of db.prepare('SELECT * FROM servers').all()) if (!s.external) ensureServerDir(s);
 
 // Resolusi path aman di dalam folder server (anti path traversal)
 function safeJoin(base, rel = '') {
@@ -170,6 +172,21 @@ app.post('/api/servers', requireAuth, (req, res) => {
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '-');
   if (!name) return res.status(400).json({ error: 'Nama wajib diisi' });
+
+  // Mode pantau proses eksternal (bot yang sudah jalan di luar panel)
+  if (req.body.external) {
+    const match = String(req.body.match_cmd || '').trim();
+    if (!match) return res.status(400).json({ error: 'Pola command line wajib diisi' });
+    try {
+      db.prepare(
+        'INSERT INTO servers (name, template, port, memory_mb, external, match_cmd) VALUES (?,?,?,?,?,?)'
+      ).run(name, 'external', 0, 0, 1, match);
+    } catch {
+      return res.status(400).json({ error: 'Nama sudah dipakai' });
+    }
+    audit(req.user.username, 'server.monitor', `${name} -> ${match}`);
+    return res.json({ ok: true });
+  }
 
   let template = String(req.body.template || 'hello');
   let eggRow = null;
@@ -239,6 +256,7 @@ app.delete('/api/servers/:id', requireAuth, (req, res) => {
 app.post('/api/servers/:id/start', requireAuth, (req, res) => {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
+  if (s.external) return res.status(400).json({ error: 'Proses eksternal hanya dipantau' });
   const egg = s.egg_id ? db.prepare('SELECT * FROM eggs WHERE id = ?').get(s.egg_id) : null;
   const r = wings.start(s.id, ensureServerDir(s), s.port, s.memory_mb, {
     autoRestart: !!s.auto_restart,
@@ -254,6 +272,7 @@ app.post('/api/servers/:id/start', requireAuth, (req, res) => {
 app.post('/api/servers/:id/stop', requireAuth, (req, res) => {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
+  if (s.external) return res.status(400).json({ error: 'Proses eksternal hanya dipantau' });
   const r = wings.stop(s.id);
   audit(req.user.username, 'server.stop', s.name);
   res.json(r);

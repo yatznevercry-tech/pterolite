@@ -77,12 +77,17 @@ const dashPage = (user) => layout(
     <h2>Buat Server</h2>
     <form class="row" onsubmit="return createServer(event)">
       <div><label>Nama</label><input name="name" placeholder="bot-wa" required></div>
-      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java server)</option><option value="bedrock">bedrock (Bedrock server)</option></select></div>
+      <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java server)</option><option value="bedrock">bedrock (Bedrock server)</option><option value="node-bot">node-bot (bot WhatsApp JS)</option><option value="python-bot">python-bot (bot WhatsApp Python)</option></select></div>
       <div><label>Egg (opsional)</label><select name="egg_id" id="egg-select" onchange="renderEggVars()"><option value="">-</option></select></div>
       <div><label>Port</label><input name="port" type="number" placeholder="3001"></div>
       <div><label>RAM (MB)</label><input name="memory" type="number" value="256"></div>
       <div><button type="submit">Buat</button></div>
       <div id="egg-vars" style="grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap"></div>
+    </form>
+    <form class="row" style="grid-template-columns:2fr 2fr auto;margin-top:8px" onsubmit="return addExternal(event)">
+      <div><label>Pantau proses eksternal</label><input name="name" placeholder="nama pantauan (mis. bot-apex)" required></div>
+      <div><label>Pola command line</label><input name="match" placeholder="/root/projects/apex-md/index.js" required></div>
+      <div><button type="submit" class="ghost">Pantau</button></div>
     </form>
 
     <h2>Server Saya</h2>
@@ -174,20 +179,24 @@ async function loadServers(){
   const list = await api('/api/servers');
   const tb = document.getElementById('servers');
   if(!list.length){ tb.innerHTML = '<tr><td colspan="5" class="mut">belum ada server</td></tr>'; return; }
-  tb.innerHTML = list.map(s => \`<tr>
-    <td><b>\${s.name}</b></td><td>\${s.template}</td><td>\${s.port}</td>
-    <td>\${s.running ? Math.round((s.rss||0)/1048576) + ' MB · ' + Math.round(s.cpu||0) + '%' : '-'}</td>
-    <td>\${s.running ? '<span class="badge b-on">running</span>' : '<span class="badge b-off">stopped</span>'}</td>
-    <td class="right" style="white-space:nowrap">
-      \${s.running
-        ? \`<button class="danger" onclick="act(\${s.id},'stop')">Stop</button>\`
-        : \`<button onclick="act(\${s.id},'start')">Start</button>\`}
-      <button class="ghost" onclick="openConsole(\${s.id},'\${s.name}')">Console</button>
-      <button class="ghost" onclick="openFiles(\${s.id},'\${s.name}')">Files</button>
-      <button class="ghost" onclick="openBackup(\${s.id},'\${s.name}')">Backup</button>
-      \${s.egg_id ? \`<button class="ghost" onclick="installServer(\${s.id})">Install</button>\` : ''}
-      <button class="danger" onclick="del(\${s.id})">Hapus</button>
-    </td></tr>\`).join('');
+  tb.innerHTML = list.map(s => {
+    const ram = s.running ? Math.round((s.rss||0)/1048576) + ' MB · ' + Math.round(s.cpu||0) + '%' : '-';
+    const badge = s.running ? '<span class="badge b-on">running</span>' : '<span class="badge b-off">stopped</span>';
+    let acts = '';
+    if (s.external) {
+      acts = '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
+    } else {
+      acts = (s.running
+          ? '<button class="danger" data-id="' + s.id + '" data-act="stop" onclick="act(this.dataset.id,this.dataset.act)">Stop</button>'
+          : '<button data-id="' + s.id + '" data-act="start" onclick="act(this.dataset.id,this.dataset.act)">Start</button>') +
+        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openConsole(this.dataset.id,this.dataset.n)">Console</button>' +
+        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openFiles(this.dataset.id,this.dataset.n)">Files</button>' +
+        '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openBackup(this.dataset.id,this.dataset.n)">Backup</button>' +
+        (s.egg_id ? '<button class="ghost" data-id="' + s.id + '" onclick="installServer(this.dataset.id)">Install</button>' : '') +
+        '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
+    }
+    return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + s.template + '</td><td>' + s.port + '</td><td>' + ram + '</td><td>' + badge + '</td><td class="right" style="white-space:nowrap">' + acts + '</td></tr>';
+  }).join('');
 }
 async function createServer(ev){
   ev.preventDefault(); const f = ev.target;
@@ -403,6 +412,14 @@ async function installServer(id){
   const r = await api('/api/servers/' + id + '/install', {method:'POST'});
   c.textContent = r.output || r.error || '(selesai)';
   c.scrollTop = c.scrollHeight;
+}
+
+async function addExternal(ev){
+  ev.preventDefault();
+  const f = ev.target;
+  const r = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:f.name.value, external:true, match_cmd:f.match.value})});
+  if (r.error) alert(r.error); else { f.reset(); loadServers(); }
+  return false;
 }
 
 loadStats(); loadServers(); loadSchedules(); loadEggs(); setInterval(loadStats, 5000); setInterval(loadServers, 5000);
