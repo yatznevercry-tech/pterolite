@@ -778,9 +778,8 @@ wss.on('connection', (ws, req) => {
           /* abaikan */
         }
       };
-      offset = Math.max(0, fs.statSync(srv.log_file).size - 20000);
-      pushNew();
-      const timer = setInterval(pushNew, 2000);
+      offset = fs.statSync(srv.log_file).size; // hanya log BARU yang tampil
+      const timer = setInterval(pushNew, 1000);
       ws.on('close', () => clearInterval(timer));
     }
     const { spawn: spawnShell } = require('node:child_process');

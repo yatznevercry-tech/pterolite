@@ -149,6 +149,7 @@ const dashPage = (user) => layout(
       <select id="console-server" onchange="openConsole(this.value, this.selectedOptions[0]?.textContent)"><option value="">pilih server...</option></select>
       <span id="c-state" class="badge b-off">offline</span>
       <span id="c-title" class="mut"></span>
+      <button class="ghost" style="margin-left:auto" onclick="document.getElementById('console').textContent=''">Bersihkan</button>
     </div>
     <pre class="console" id="console">(kosong)</pre>
     <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
@@ -330,6 +331,13 @@ function openConsole(id, name){
     const d = JSON.parse(ev.data);
     if (d.line) { c.textContent += d.line + '\\n'; c.scrollTop = c.scrollHeight; }
   };
+
+  // bersihkan console otomatis tiap 5 menit
+  clearInterval(window._autoClear);
+  window._autoClear = setInterval(() => {
+    const cc = document.getElementById('console');
+    if (cc && ws && ws.readyState === 1) cc.textContent = '[console dibersihkan otomatis]\\n';
+  }, 300000);
 }
 function sendInput(){
   const inp = document.getElementById('c-input');
