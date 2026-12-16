@@ -107,20 +107,16 @@ const dashPage = (user) => layout(
     <p class="sub">Buat dan kelola server atau pantau proses yang sudah jalan.</p>
 
     <h2>Buat Server</h2>
-    <form class="row" style="grid-template-columns:repeat(4,1fr)" onsubmit="return createServer(event)">
+    <form class="row" style="grid-template-columns:1.4fr 1.2fr 1.2fr .7fr .7fr auto" onsubmit="return createServer(event)">
       <div><label>Nama</label><input name="name" placeholder="bot-wa" required></div>
       <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java)</option><option value="bedrock">bedrock (Bedrock)</option><option value="node-bot">node-bot (bot WA JS)</option><option value="python-bot">python-bot (bot WA Python)</option></select></div>
       <div><label>Egg (opsional)</label><select name="egg_id" id="egg-select" onchange="renderEggVars()"><option value="">-</option></select></div>
-      <div><label>Entry file</label><input name="entry" placeholder="main.js / index.js"></div>
       <div><label>Port</label><input name="port" type="number" placeholder="auto"></div>
       <div><label>RAM (MB)</label><input name="memory" type="number" value="256"></div>
-      <div><label>CPU limit (%)</label><input name="cpu" type="number" value="0" placeholder="0 = tanpa batas"></div>
-      <div><label>Disk (MB)</label><input name="disk" type="number" value="0" placeholder="0 = tanpa batas"></div>
-      <div><label>Swap (MB)</label><input name="swap" type="number" value="0"></div>
-      <div><label>Maks backup</label><input name="backups" type="number" value="5"></div>
-      <div style="display:flex;align-items:end"><button type="submit">Buat</button></div>
+      <div><button type="submit">Buat</button></div>
       <div id="egg-vars" style="grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap"></div>
     </form>
+    <p class="sub" style="margin-top:-2px">Setelan lain (entry file, CPU, disk, backup, dll.) diatur per server lewat tombol Pengaturan di tabel.</p>
 
     <h2>Pantau Proses Eksternal</h2>
     <form class="row" style="grid-template-columns:repeat(3,1fr)" onsubmit="return addExternal(event)">
@@ -139,6 +135,18 @@ const dashPage = (user) => layout(
       <thead><tr><th>Nama</th><th>Tipe</th><th>Port</th><th>RAM · CPU</th><th>Status</th><th class="right">Aksi</th></tr></thead>
       <tbody id="servers"><tr><td colspan="6" class="mut">memuat...</td></tr></tbody>
     </table>
+
+    <h2>Pengaturan Server</h2>
+    <div class="card" id="settings-card" style="display:none">
+      <div style="display:flex;justify-content:space-between;margin-bottom:10px">
+        <b id="set-title">-</b><span id="set-type" class="mut"></span>
+      </div>
+      <div class="row" id="set-fields" style="grid-template-columns:repeat(3,1fr);background:transparent;border:0;padding:0;margin:0"></div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button onclick="saveSettings()">Simpan</button>
+        <button class="danger" onclick="hapusDariSettings()">Hapus Server</button>
+      </div>
+    </div>
   </section>
 
   <!-- CONSOLE -->
@@ -262,6 +270,7 @@ async function loadServers(){
              '<button class="danger" data-id="' + s.id + '" data-act="stop" onclick="act(this.dataset.id,this.dataset.act)">Stop</button>' +
              '<button class="ghost" data-id="' + s.id + '" data-act="restart" onclick="act(this.dataset.id,this.dataset.act)">Restart</button>' +
              '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openConsole(this.dataset.id,this.dataset.n);showPage(this.dataset.page)" data-page="console">Console</button>' +
+             '<button class="ghost" data-id="' + s.id + '" onclick="openSettings(this.dataset.id)">Pengaturan</button>' +
              '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
     } else {
       acts = (s.running
@@ -271,6 +280,7 @@ async function loadServers(){
         '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openFiles(this.dataset.id,this.dataset.n);showPage(\\'files\\')">Files</button>' +
         '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openBackup(this.dataset.id,this.dataset.n);showPage(\\'backup\\')">Backup</button>' +
         (s.egg_id ? '<button class="ghost" data-id="' + s.id + '" onclick="installServer(this.dataset.id)">Install</button>' : '') +
+        '<button class="ghost" data-id="' + s.id + '" onclick="openSettings(this.dataset.id)">Pengaturan</button>' +
         '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
     }
     return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + (s.external ? 'external' : s.template) + '</td><td>' + (s.external ? '-' : s.port) + '</td><td>' + ram + '</td><td>' + badge + '</td><td class="right" style="white-space:nowrap">' + acts + '</td></tr>';
@@ -294,7 +304,7 @@ async function createServer(ev){
   const vars = {};
   document.querySelectorAll('#egg-vars input').forEach(i => { vars[i.dataset.env] = i.value; });
   const res = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({name:f.name.value, template:f.template.value, port:f.port.value, memory:f.memory.value, entry:f.entry.value, cpu:f.cpu.value, disk:f.disk.value, swap:f.swap.value, backups:f.backups.value, egg_id: f.egg_id.value || undefined, variables: vars})});
+    body: JSON.stringify({name:f.name.value, template:f.template.value, port:f.port.value, memory:f.memory.value, egg_id: f.egg_id.value || undefined, variables: vars})});
   if(res.error) alert(res.error); else { f.reset(); document.getElementById('egg-vars').innerHTML = ''; loadServers(); }
   return false;
 }
@@ -514,6 +524,50 @@ async function actConsole(action){
   const r = await api('/api/servers/' + current + '/' + action, {method:'POST'});
   if (r.error) alert(r.error);
   else if (r.output) document.getElementById('console').textContent += '\\n' + r.output;
+  loadServers();
+}
+
+// ── Pengaturan per server (field menyesuaikan jenis) ────
+let settingsId = null;
+async function openSettings(id){
+  const list = await api('/api/servers');
+  const s = list.find(x => String(x.id) === String(id));
+  if (!s) return;
+  settingsId = s.id;
+  document.getElementById('settings-card').style.display = '';
+  document.getElementById('set-title').textContent = s.name;
+  document.getElementById('set-type').textContent = s.external ? 'proses eksternal' : ('template ' + s.template);
+  const field = (name, label, val) => '<div><label>' + label + '</label><input name="' + name + '" value="' + esc(val ?? '') + '"></div>';
+  const f = [];
+  if (s.external) {
+    f.push(field('work_dir','Folder kerja', s.work_dir));
+    f.push(field('log_file','Log file', s.log_file));
+    f.push(field('start_cmd','Start command', s.start_cmd));
+    f.push(field('stop_cmd','Stop command', s.stop_cmd));
+    f.push(field('restart_cmd','Restart command', s.restart_cmd));
+  } else {
+    f.push(field('port','Port', s.port));
+    f.push(field('entry_file','Entry file', s.entry_file));
+  }
+  f.push(field('memory_mb','RAM (MB)', s.memory_mb));
+  f.push(field('cpu_limit','CPU limit (%)', s.cpu_limit));
+  f.push(field('disk_limit_mb','Disk (MB)', s.disk_limit_mb));
+  f.push(field('backups_limit','Maks backup', s.backups_limit));
+  f.push('<div><label>Auto-restart</label><select name="auto_restart"><option value="1"' + (s.auto_restart ? ' selected' : '') + '>aktif</option><option value="0"' + (!s.auto_restart ? ' selected' : '') + '>mati</option></select></div>');
+  document.getElementById('set-fields').innerHTML = f.join('');
+  document.getElementById('settings-card').scrollIntoView({behavior:'smooth'});
+}
+async function saveSettings(){
+  const data = {};
+  document.querySelectorAll('#set-fields input, #set-fields select').forEach(i => { data[i.name] = i.value; });
+  const r = await api('/api/servers/' + settingsId, {method:'PATCH', headers:{'content-type':'application/json'}, body: JSON.stringify(data)});
+  alert(r.error || 'Setelan tersimpan');
+  loadServers();
+}
+async function hapusDariSettings(){
+  if (!confirm('Hapus server ini?')) return;
+  await api('/api/servers/' + settingsId, {method:'DELETE'});
+  document.getElementById('settings-card').style.display = 'none';
   loadServers();
 }
 

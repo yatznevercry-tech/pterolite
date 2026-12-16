@@ -260,6 +260,29 @@ app.post('/api/servers', requireAuth, (req, res) => {
   res.json({ ok: true, port });
 });
 
+app.patch('/api/servers/:id', requireAuth, (req, res) => {
+  const s = getServer(req);
+  if (!s) return res.status(404).json({ error: 'Server tidak ditemukan' });
+  const intFields = ['memory_mb','cpu_limit','disk_limit_mb','swap_mb','backups_limit','max_restarts','auto_restart','port'];
+  const strFields = ['entry_file','log_file','start_cmd','stop_cmd','restart_cmd','work_dir'];
+  const patch = {};
+  for (const k of intFields) if (req.body[k] !== undefined) patch[k] = Math.max(0, Number(req.body[k]) || 0);
+  for (const k of strFields) if (req.body[k] !== undefined) patch[k] = String(req.body[k]).trim() || null;
+  if (patch.auto_restart !== undefined) patch.auto_restart = patch.auto_restart ? 1 : 0;
+  if (patch.port) {
+    const used = db.prepare('SELECT id FROM servers WHERE port = ? AND id != ?').get(patch.port, s.id);
+    if (used) return res.status(400).json({ error: 'Port sudah dipakai server lain' });
+  }
+  const keys = Object.keys(patch);
+  if (!keys.length) return res.status(400).json({ error: 'Tidak ada yang diubah' });
+  db.prepare(`UPDATE servers SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(
+    ...keys.map((k) => patch[k]),
+    s.id
+  );
+  audit(req.user.username, 'server.update', `${s.name}: ${keys.join(',')}`);
+  res.json({ ok: true });
+});
+
 app.delete('/api/servers/:id', requireAuth, (req, res) => {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
