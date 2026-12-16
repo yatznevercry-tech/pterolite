@@ -283,7 +283,7 @@ async function loadServers(){
         '<button class="ghost" data-id="' + s.id + '" onclick="openSettings(this.dataset.id)">Pengaturan</button>' +
         '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
     }
-    return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + (s.external ? 'external' : s.template) + '</td><td>' + (s.external ? '-' : s.port) + '</td><td>' + ram + '</td><td>' + badge + '</td><td class="right" style="white-space:nowrap">' + acts + '</td></tr>';
+    return '<tr><td><a href="#" data-id="' + s.id + '" onclick="openSettings(this.dataset.id);return false"><b>' + esc(s.name) + '</b></a></td><td>' + (s.external ? 'external' : s.template) + '</td><td>' + (s.external ? '-' : s.port) + '</td><td>' + ram + '</td><td>' + badge + '</td><td class="right" style="white-space:nowrap">' + acts + '</td></tr>';
   }).join('');
 
   // isi pemilih server di tiap halaman
