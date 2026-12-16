@@ -177,11 +177,11 @@ app.post('/api/servers', requireAuth, (req, res) => {
   if (req.body.external) {
     const match = String(req.body.match_cmd || '').trim();
     if (!match) return res.status(400).json({ error: 'Pola command line wajib diisi' });
-    const logFile = String(req.body.log_file || '').trim() || null;
+    const val = (k) => String(req.body[k] || '').trim() || null;
     try {
       db.prepare(
-        'INSERT INTO servers (name, template, port, memory_mb, external, match_cmd, log_file) VALUES (?,?,?,?,?,?,?)'
-      ).run(name, 'external', 0, 0, 1, match, logFile);
+        'INSERT INTO servers (name, template, port, memory_mb, external, match_cmd, log_file, start_cmd, stop_cmd, restart_cmd, work_dir) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
+      ).run(name, 'external', 0, 0, 1, match, val('log_file'), val('start_cmd'), val('stop_cmd'), val('restart_cmd'), val('work_dir'));
     } catch {
       return res.status(400).json({ error: 'Nama sudah dipakai' });
     }
@@ -254,10 +254,15 @@ app.delete('/api/servers/:id', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/servers/:id/start', requireAuth, (req, res) => {
+app.post('/api/servers/:id/start', requireAuth, async (req, res) => {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
-  if (s.external) return res.status(400).json({ error: 'Proses eksternal hanya dipantau' });
+  if (s.external) {
+    if (!s.start_cmd) return res.status(400).json({ error: 'start_cmd belum diatur untuk pantauan ini' });
+    const r = await execAsync(s.start_cmd, s.work_dir || undefined);
+    audit(req.user.username, 'server.start', s.name);
+    return res.json(r);
+  }
   const egg = s.egg_id ? db.prepare('SELECT * FROM eggs WHERE id = ?').get(s.egg_id) : null;
   const r = wings.start(s.id, ensureServerDir(s), s.port, s.memory_mb, {
     autoRestart: !!s.auto_restart,
@@ -270,13 +275,50 @@ app.post('/api/servers/:id/start', requireAuth, (req, res) => {
   res.json(r);
 });
 
-app.post('/api/servers/:id/stop', requireAuth, (req, res) => {
+app.post('/api/servers/:id/stop', requireAuth, async (req, res) => {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
-  if (s.external) return res.status(400).json({ error: 'Proses eksternal hanya dipantau' });
+  if (s.external) {
+    if (!s.stop_cmd) return res.status(400).json({ error: 'stop_cmd belum diatur untuk pantauan ini' });
+    const r = await execAsync(s.stop_cmd, s.work_dir || undefined);
+    audit(req.user.username, 'server.stop', s.name);
+    return res.json(r);
+  }
   const r = wings.stop(s.id);
   audit(req.user.username, 'server.stop', s.name);
   res.json(r);
+});
+
+app.post('/api/servers/:id/restart', requireAuth, async (req, res) => {
+  const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
+  if (!s) return res.status(404).json({ error: 'Tidak ditemukan' });
+  if (s.external) {
+    if (s.restart_cmd) {
+      const r = await execAsync(s.restart_cmd, s.work_dir || undefined);
+      audit(req.user.username, 'server.restart', s.name);
+      return res.json(r);
+    }
+    if (s.stop_cmd) await execAsync(s.stop_cmd, s.work_dir || undefined);
+    await new Promise((r) => setTimeout(r, 3000));
+    if (s.start_cmd) {
+      const r = await execAsync(s.start_cmd, s.work_dir || undefined);
+      audit(req.user.username, 'server.restart', s.name);
+      return res.json(r);
+    }
+    return res.status(400).json({ error: 'restart_cmd/start_cmd belum diatur' });
+  }
+  wings.stop(s.id);
+  setTimeout(() => {
+    const now = db.prepare('SELECT * FROM servers WHERE id = ?').get(s.id);
+    if (now) {
+      wings.start(now.id, ensureServerDir(now), now.port, now.memory_mb, {
+        autoRestart: !!now.auto_restart,
+        maxRestarts: now.max_restarts,
+      });
+    }
+  }, 5000);
+  audit(req.user.username, 'server.restart', s.name);
+  res.json({ ok: true });
 });
 
 app.get('/api/servers/:id/logs', requireAuth, (req, res) => {
@@ -287,6 +329,19 @@ app.get('/api/servers/:id/logs', requireAuth, (req, res) => {
 function getServer(req) {
   return db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(req.params.id));
 }
+
+// Jalankan perintah kontrol (start/stop/restart) untuk proses eksternal.
+const { exec } = require('node:child_process');
+const execAsync = (cmd, cwd) =>
+  new Promise((resolve) => {
+    exec(cmd, { timeout: 120000, cwd: cwd || '/' }, (err, stdout, stderr) => {
+      resolve({
+        ok: !err,
+        output: String((stdout || '') + (stderr || '')).slice(-3000),
+        error: err ? err.message : undefined,
+      });
+    });
+  });
 
 app.get('/api/servers/:id/files', requireAuth, (req, res) => {
   const s = getServer(req);
@@ -686,10 +741,21 @@ wss.on('connection', (ws, req) => {
       const timer = setInterval(pushNew, 2000);
       ws.on('close', () => clearInterval(timer));
     }
+    const { spawn: spawnShell } = require('node:child_process');
     ws.on('message', (raw) => {
       try {
         const msg = JSON.parse(String(raw));
-        if (msg.type === 'input') send('ERR input tidak tersedia untuk proses eksternal (hanya pantau)');
+        if (msg.type === 'input' && msg.data) {
+          const cmdText = String(msg.data);
+          send(`$ ${cmdText}`);
+          const sh = spawnShell('bash', ['-c', cmdText], {
+            cwd: srv.work_dir || process.cwd(),
+            env: process.env,
+          });
+          sh.stdout.on('data', (d) => send(String(d).trimEnd()));
+          sh.stderr.on('data', (d) => send('ERR ' + String(d).trimEnd()));
+          sh.on('exit', (code) => send(`(selesai, exit ${code})`));
+        }
       } catch {
         /* abaikan */
       }

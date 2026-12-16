@@ -64,5 +64,9 @@ if (!cols.includes('env_json')) db.exec('ALTER TABLE servers ADD COLUMN env_json
 if (!cols.includes('external')) db.exec('ALTER TABLE servers ADD COLUMN external INTEGER NOT NULL DEFAULT 0');
 if (!cols.includes('match_cmd')) db.exec('ALTER TABLE servers ADD COLUMN match_cmd TEXT');
 if (!cols.includes('log_file')) db.exec('ALTER TABLE servers ADD COLUMN log_file TEXT');
+if (!cols.includes('start_cmd')) db.exec('ALTER TABLE servers ADD COLUMN start_cmd TEXT');
+if (!cols.includes('stop_cmd')) db.exec('ALTER TABLE servers ADD COLUMN stop_cmd TEXT');
+if (!cols.includes('restart_cmd')) db.exec('ALTER TABLE servers ADD COLUMN restart_cmd TEXT');
+if (!cols.includes('work_dir')) db.exec('ALTER TABLE servers ADD COLUMN work_dir TEXT');
 
 module.exports = db;

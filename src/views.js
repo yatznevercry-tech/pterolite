@@ -118,11 +118,15 @@ const dashPage = (user) => layout(
     </form>
 
     <h2>Pantau Proses Eksternal</h2>
-    <form class="row" style="grid-template-columns:1.4fr 2fr 2fr auto" onsubmit="return addExternal(event)">
-      <div><label>Nama pantauan</label><input name="name" placeholder="bot-apex" required></div>
-      <div><label>Pola command line</label><input name="match" placeholder="/root/projects/apex-md/index.js atau cwd:/folder" required></div>
-      <div><label>Log file (opsional)</label><input name="logfile" placeholder="/root/projects/apex-md/bot.log"></div>
-      <div><button type="submit" class="ghost">Pantau</button></div>
+    <form class="row" style="grid-template-columns:repeat(3,1fr)" onsubmit="return addExternal(event)">
+      <div><label>Nama pantauan</label><input name="name" placeholder="bot-xorizn" required></div>
+      <div><label>Pola command line</label><input name="match" placeholder="npm start" required></div>
+      <div><label>Folder kerja</label><input name="workdir" placeholder="/root/projects/xorizn-bot"></div>
+      <div><label>Log file (opsional)</label><input name="logfile" placeholder="/root/projects/xorizn-bot/bot.log"></div>
+      <div><label>Start</label><input name="startcmd" placeholder="./run.sh start"></div>
+      <div><label>Stop</label><input name="stopcmd" placeholder="./run.sh stop"></div>
+      <div><label>Restart</label><input name="restartcmd" placeholder="./run.sh restart"></div>
+      <div style="display:flex;align-items:end"><button type="submit" class="ghost">Pantau</button></div>
     </form>
 
     <h2>Daftar</h2>
@@ -142,6 +146,11 @@ const dashPage = (user) => layout(
       <span id="c-title" class="mut"></span>
     </div>
     <pre class="console" id="console">(kosong)</pre>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+      <button data-act="start" onclick="actConsole(this.dataset.act)">Start</button>
+      <button class="danger" data-act="stop" onclick="actConsole(this.dataset.act)">Stop</button>
+      <button class="ghost" data-act="restart" onclick="actConsole(this.dataset.act)">Restart</button>
+    </div>
     <div style="display:flex;gap:8px;margin-top:8px">
       <input id="c-input" placeholder="kirim perintah ke server..." onkeydown="if(event.key==='Enter') sendInput()">
       <button onclick="sendInput()">Kirim</button>
@@ -243,7 +252,10 @@ async function loadServers(){
     const badge = s.running ? '<span class="badge b-on">running</span>' : '<span class="badge b-off">stopped</span>';
     let acts = '';
     if (s.external) {
-      acts = '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openConsole(this.dataset.id,this.dataset.n);showPage(\\'console\\')">Console</button>' +
+      acts = '<button data-id="' + s.id + '" data-act="start" onclick="act(this.dataset.id,this.dataset.act)">Start</button>' +
+             '<button class="danger" data-id="' + s.id + '" data-act="stop" onclick="act(this.dataset.id,this.dataset.act)">Stop</button>' +
+             '<button class="ghost" data-id="' + s.id + '" data-act="restart" onclick="act(this.dataset.id,this.dataset.act)">Restart</button>' +
+             '<button class="ghost" data-id="' + s.id + '" data-n="' + s.name + '" onclick="openConsole(this.dataset.id,this.dataset.n);showPage(this.dataset.page)" data-page="console">Console</button>' +
              '<button class="danger" data-id="' + s.id + '" onclick="del(this.dataset.id)">Hapus</button>';
     } else {
       acts = (s.running
@@ -284,7 +296,7 @@ async function createServer(ev){
 async function addExternal(ev){
   ev.preventDefault();
   const f = ev.target;
-  const r = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:f.name.value, external:true, match_cmd:f.match.value, log_file:f.logfile.value})});
+  const r = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:f.name.value, external:true, match_cmd:f.match.value, log_file:f.logfile.value, start_cmd:f.startcmd.value, stop_cmd:f.stopcmd.value, restart_cmd:f.restartcmd.value, work_dir:f.workdir.value})});
   if (r.error) alert(r.error); else { f.reset(); loadServers(); }
   return false;
 }
@@ -482,6 +494,14 @@ async function installServer(id){
   const r = await api('/api/servers/' + id + '/install', {method:'POST'});
   c.textContent = r.output || r.error || '(selesai)';
   c.scrollTop = c.scrollHeight;
+}
+
+async function actConsole(action){
+  if (current === null) return alert('Pilih server dulu');
+  const r = await api('/api/servers/' + current + '/' + action, {method:'POST'});
+  if (r.error) alert(r.error);
+  else if (r.output) document.getElementById('console').textContent += '\\n' + r.output;
+  loadServers();
 }
 
 loadStats(); loadServers(); loadSchedules(); loadEggs();
