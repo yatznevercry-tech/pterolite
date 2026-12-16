@@ -806,20 +806,30 @@ wss.on('connection', (ws, req) => {
       ws.on('close', () => clearInterval(timer));
     }
     const { spawn: spawnShell } = require('node:child_process');
+    const allowed = (cmd) => {
+      if (/[;&|`$><\n]/.test(cmd)) return false; // tanpa operator shell
+      if (/^node\s+(--version|-v)$/.test(cmd)) return true;
+      if (/^node\s+\S+/.test(cmd) && !/^node\s+(-e|--eval|-p|--print)\b/.test(cmd)) return true;
+      if (/^npm\s+(update|upgrade|--version|-v)$/.test(cmd)) return true;
+      return false;
+    };
     ws.on('message', (raw) => {
       try {
         const msg = JSON.parse(String(raw));
-        if (msg.type === 'input' && msg.data) {
-          const cmdText = String(msg.data);
-          send(`$ ${cmdText}`);
-          const sh = spawnShell('bash', ['-c', cmdText], {
-            cwd: srv.work_dir || process.cwd(),
-            env: process.env,
-          });
-          sh.stdout.on('data', (d) => send(String(d).trimEnd()));
-          sh.stderr.on('data', (d) => send('ERR ' + String(d).trimEnd()));
-          sh.on('exit', (code) => send(`(selesai, exit ${code})`));
+        if (msg.type !== 'input' || !msg.data) return;
+        const cmdText = String(msg.data).trim();
+        send(`$ ${cmdText}`);
+        if (!allowed(cmdText)) {
+          send('ERR ditolak: console ini hanya mengizinkan "node <file>" dan "npm update/upgrade"');
+          return;
         }
+        const sh = spawnShell('bash', ['-c', cmdText], {
+          cwd: srv.work_dir || process.cwd(),
+          env: process.env,
+        });
+        sh.stdout.on('data', (d) => send(String(d).trimEnd()));
+        sh.stderr.on('data', (d) => send('ERR ' + String(d).trimEnd()));
+        sh.on('exit', (code) => send(`(selesai, exit ${code})`));
       } catch {
         /* abaikan */
       }
