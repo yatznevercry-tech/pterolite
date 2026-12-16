@@ -107,13 +107,18 @@ const dashPage = (user) => layout(
     <p class="sub">Buat dan kelola server atau pantau proses yang sudah jalan.</p>
 
     <h2>Buat Server</h2>
-    <form class="row" style="grid-template-columns:1.4fr 1.2fr 1fr .7fr .7fr auto" onsubmit="return createServer(event)">
+    <form class="row" style="grid-template-columns:repeat(4,1fr)" onsubmit="return createServer(event)">
       <div><label>Nama</label><input name="name" placeholder="bot-wa" required></div>
       <div><label>Template</label><select name="template"><option value="hello">hello (web demo)</option><option value="minecraft">minecraft (Java)</option><option value="bedrock">bedrock (Bedrock)</option><option value="node-bot">node-bot (bot WA JS)</option><option value="python-bot">python-bot (bot WA Python)</option></select></div>
       <div><label>Egg (opsional)</label><select name="egg_id" id="egg-select" onchange="renderEggVars()"><option value="">-</option></select></div>
+      <div><label>Entry file</label><input name="entry" placeholder="main.js / index.js"></div>
       <div><label>Port</label><input name="port" type="number" placeholder="auto"></div>
       <div><label>RAM (MB)</label><input name="memory" type="number" value="256"></div>
-      <div><button type="submit">Buat</button></div>
+      <div><label>CPU limit (%)</label><input name="cpu" type="number" value="0" placeholder="0 = tanpa batas"></div>
+      <div><label>Disk (MB)</label><input name="disk" type="number" value="0" placeholder="0 = tanpa batas"></div>
+      <div><label>Swap (MB)</label><input name="swap" type="number" value="0"></div>
+      <div><label>Maks backup</label><input name="backups" type="number" value="5"></div>
+      <div style="display:flex;align-items:end"><button type="submit">Buat</button></div>
       <div id="egg-vars" style="grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap"></div>
     </form>
 
@@ -288,7 +293,7 @@ async function createServer(ev){
   const vars = {};
   document.querySelectorAll('#egg-vars input').forEach(i => { vars[i.dataset.env] = i.value; });
   const res = await api('/api/servers', {method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({name:f.name.value, template:f.template.value, port:f.port.value, memory:f.memory.value, egg_id: f.egg_id.value || undefined, variables: vars})});
+    body: JSON.stringify({name:f.name.value, template:f.template.value, port:f.port.value, memory:f.memory.value, entry:f.entry.value, cpu:f.cpu.value, disk:f.disk.value, swap:f.swap.value, backups:f.backups.value, egg_id: f.egg_id.value || undefined, variables: vars})});
   if(res.error) alert(res.error); else { f.reset(); document.getElementById('egg-vars').innerHTML = ''; loadServers(); }
   return false;
 }

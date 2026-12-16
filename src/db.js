@@ -68,5 +68,10 @@ if (!cols.includes('start_cmd')) db.exec('ALTER TABLE servers ADD COLUMN start_c
 if (!cols.includes('stop_cmd')) db.exec('ALTER TABLE servers ADD COLUMN stop_cmd TEXT');
 if (!cols.includes('restart_cmd')) db.exec('ALTER TABLE servers ADD COLUMN restart_cmd TEXT');
 if (!cols.includes('work_dir')) db.exec('ALTER TABLE servers ADD COLUMN work_dir TEXT');
+if (!cols.includes('entry_file')) db.exec('ALTER TABLE servers ADD COLUMN entry_file TEXT');
+if (!cols.includes('cpu_limit')) db.exec('ALTER TABLE servers ADD COLUMN cpu_limit INTEGER NOT NULL DEFAULT 0');
+if (!cols.includes('disk_limit_mb')) db.exec('ALTER TABLE servers ADD COLUMN disk_limit_mb INTEGER NOT NULL DEFAULT 0');
+if (!cols.includes('swap_mb')) db.exec('ALTER TABLE servers ADD COLUMN swap_mb INTEGER NOT NULL DEFAULT 0');
+if (!cols.includes('backups_limit')) db.exec('ALTER TABLE servers ADD COLUMN backups_limit INTEGER NOT NULL DEFAULT 5');
 
 module.exports = db;

@@ -135,6 +135,8 @@ function serverDir(id) {
 }
 
 function ensureServerDir(srv) {
+  // Proses eksternal: file manager menunjuk folder kerja bot aslinya
+  if (srv.external && srv.work_dir) return srv.work_dir;
   const dir = serverDir(srv.id);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -233,9 +235,22 @@ app.post('/api/servers', requireAuth, (req, res) => {
   try {
     const info = db
       .prepare(
-        'INSERT INTO servers (name, template, port, memory_mb, egg_id, startup_cmd, env_json) VALUES (?,?,?,?,?,?,?)'
+        'INSERT INTO servers (name, template, port, memory_mb, egg_id, startup_cmd, env_json, entry_file, cpu_limit, disk_limit_mb, swap_mb, backups_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
       )
-      .run(name, template, port, memory, eggRow?.id || null, startupCmd, envJson);
+      .run(
+        name,
+        template,
+        port,
+        memory,
+        eggRow?.id || null,
+        startupCmd,
+        envJson,
+        String(req.body.entry || '').trim() || null,
+        Math.max(0, Number(req.body.cpu) || 0),
+        Math.max(0, Number(req.body.disk) || 0),
+        Math.max(0, Number(req.body.swap) || 0),
+        Math.max(0, Number(req.body.backups) || 5)
+      );
     id = Number(info.lastInsertRowid);
   } catch {
     return res.status(400).json({ error: 'Nama sudah dipakai' });
@@ -268,8 +283,9 @@ app.post('/api/servers/:id/start', requireAuth, async (req, res) => {
     autoRestart: !!s.auto_restart,
     maxRestarts: s.max_restarts,
     startupCmd: s.startup_cmd || undefined,
-    env: s.env_json ? JSON.parse(s.env_json) : undefined,
+    env: { ...(s.env_json ? JSON.parse(s.env_json) : {}), ...(s.entry_file ? { ENTRY_FILE: s.entry_file } : {}) },
     stopCommand: egg?.stop_command || undefined,
+    cpuLimit: s.cpu_limit || 0,
   });
   audit(req.user.username, 'server.start', s.name);
   res.json(r);
@@ -435,6 +451,10 @@ const validBackupName = (n) => /^[a-z0-9_.-]+\.tar\.gz$/i.test(String(n || ''));
 function createBackup(id) {
   const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(id);
   if (!s) return { error: 'Server tidak ditemukan' };
+  const existing = listBackups(id);
+  if (s.backups_limit > 0 && existing.length >= s.backups_limit) {
+    return { error: `Batas backup tercapai (${s.backups_limit}). Hapus backup lama dulu.` };
+  }
   const dir = ensureServerDir(s);
   const name = `${s.name}-${stampName()}.tar.gz`;
   const dest = path.join(backupDir(id), name);
@@ -688,6 +708,28 @@ app.post('/api/servers/:id/install', requireAuth, (req, res) => {
     output: ((r.stdout || '') + (r.stderr || '')).slice(-6000) || '(tanpa output)',
   });
 });
+
+// ── Pemantau kuota disk per server (ala Pterodactyl) ────
+setInterval(() => {
+  for (const s of db.prepare('SELECT * FROM servers WHERE disk_limit_mb > 0 AND external = 0').all()) {
+    if (!wings.status(s.id).running) continue;
+    try {
+      const { execFileSync } = require('node:child_process');
+      const out = execFileSync('du', ['-sx', '--block-size=1', ensureServerDir(s)], {
+        timeout: 20000,
+        encoding: 'utf8',
+      });
+      const bytes = Number(out.split('\t')[0]) || 0;
+      if (bytes > s.disk_limit_mb * 1048576) {
+        wings.stop(s.id);
+        console.error(`[disk] ${s.name} melewati kuota ${s.disk_limit_mb} MB (${Math.round(bytes / 1048576)} MB) - server dihentikan`);
+        notify(`⚠️ Server ${s.name} dihentikan: disk ${Math.round(bytes / 1048576)} MB > kuota ${s.disk_limit_mb} MB`);
+      }
+    } catch {
+      /* abaikan */
+    }
+  }
+}, 60_000);
 
 // ── WebSocket console ────────────────────────────────────
 const httpServer = http.createServer(app);

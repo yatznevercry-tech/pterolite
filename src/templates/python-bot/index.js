@@ -1,6 +1,6 @@
 // Template bot WhatsApp / aplikasi Python
 // - otomatis `pip install -r requirements.txt` bila ada
-// - menjalankan main.py / bot.py / index.py
+// - menjalankan ENTRY_FILE (dipilih di panel) atau main.py/bot.py/index.py
 // - console panel terhubung ke stdin/stdout proses
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -20,9 +20,11 @@ if (fs.existsSync('requirements.txt')) {
   }
 }
 
-const entry = ['main.py', 'bot.py', 'index.py', 'app.py'].find((f) => fs.existsSync(f));
+const entry =
+  (process.env.ENTRY_FILE && fs.existsSync(process.env.ENTRY_FILE) && process.env.ENTRY_FILE) ||
+  ['main.py', 'bot.py', 'index.py', 'app.py'].find((f) => fs.existsSync(f));
 if (!entry) {
-  console.error('[python-bot] Tidak ada main.py/bot.py/index.py. Upload bot Anda lewat File Manager lalu start lagi.');
+  console.error('[python-bot] Tidak ada file entry. Upload bot Anda lewat File Manager lalu start lagi.');
   process.exit(1);
 }
 

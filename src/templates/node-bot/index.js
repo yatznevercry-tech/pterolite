@@ -1,6 +1,6 @@
 // Template bot WhatsApp / aplikasi Node.js
 // - otomatis `npm install` bila package.json ada tapi node_modules belum
-// - menjalankan `npm start` (kalau ada) atau entry point package.json/index.js
+// - menjalankan ENTRY_FILE (dipilih di panel), `npm start`, atau entry package.json/index.js
 // - console panel terhubung ke stdin/stdout proses
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -21,19 +21,22 @@ function prepare() {
 }
 
 function resolveCommand() {
+  // 1) entry file pilihan dari panel (main.js / index.js / ...)
+  const entry = process.env.ENTRY_FILE;
+  if (entry && fs.existsSync(entry)) return { bin: process.execPath, args: [entry] };
+
+  // 2) script start dari package.json
   if (fs.existsSync('package.json')) {
     try {
       const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-      if (pkg.scripts && pkg.scripts.start) {
-        return { bin: 'npm', args: ['start'] };
-      }
-      if (pkg.main && fs.existsSync(pkg.main)) {
-        return { bin: process.execPath, args: [pkg.main] };
-      }
+      if (pkg.scripts && pkg.scripts.start) return { bin: 'npm', args: ['start'] };
+      if (pkg.main && fs.existsSync(pkg.main)) return { bin: process.execPath, args: [pkg.main] };
     } catch {
       /* abaikan package.json rusak */
     }
   }
+
+  // 3) tebak entry point umum
   for (const f of ['index.js', 'main.js', 'bot.js', 'app.js']) {
     if (fs.existsSync(f)) return { bin: process.execPath, args: [f] };
   }
@@ -43,7 +46,7 @@ function resolveCommand() {
 prepare();
 const cmd = resolveCommand();
 if (!cmd) {
-  console.error('[node-bot] Tidak ada package.json/index.js. Upload bot Anda lewat File Manager lalu start lagi.');
+  console.error('[node-bot] Tidak ada file entry. Upload bot Anda lewat File Manager lalu start lagi.');
   process.exit(1);
 }
 
