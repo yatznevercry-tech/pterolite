@@ -229,6 +229,7 @@ function findPidByMatch(pattern) {
   }
   let bestPid = null;
   let bestRss = -1;
+  const cands = [];
   for (const d of dirs) {
     if (!/^\d+$/.test(d)) continue;
     const pid = Number(d);
@@ -258,14 +259,57 @@ function findPidByMatch(pattern) {
     if (!cmd.includes(target)) continue;
     // hindari menangkap proses pencari pola itu sendiri
     if (/grep|awk|sed /.test(cmd) && !cmd.includes('node ')) continue;
-    return pid;
+    cands.push(pid);
   }
-  return byCwd ? bestPid : null;
+  return byCwd ? bestPid : cands;
 }
 
 function statusExternal(pattern) {
-  const pid = findPidByMatch(pattern);
-  if (!pid) return { running: false };
+  const cands = findPidByMatch(pattern) || [];
+  if (!cands.length) return { running: false };
+
+  // Peta ppid untuk menelusuri pohon proses tiap kandidat.
+  const ppid = new Map();
+  try {
+    for (const d of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(d)) continue;
+      try {
+        const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8');
+        const rest = st.slice(st.lastIndexOf(')') + 2).split(' ');
+        ppid.set(Number(d), Number(rest[1]));
+      } catch {
+        /* abaikan */
+      }
+    }
+  } catch {
+    /* abaikan */
+  }
+
+  // Pilih proses terberat dari semua kandidat (bot asli, bukan shell sementara).
+  let target = null;
+  let bestRss = -1;
+  for (const cand of cands) {
+    const inTree = new Set([cand]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [p, pp] of ppid) {
+        if (!inTree.has(p) && inTree.has(pp)) {
+          inTree.add(p);
+          changed = true;
+        }
+      }
+    }
+    for (const p of inTree) {
+      const r = rssOf(p);
+      if (r > bestRss) {
+        bestRss = r;
+        target = p;
+      }
+    }
+  }
+  if (!target) return { running: false };
+
   let rec = extCpu.get(pattern);
   if (!rec) {
     rec = {};
@@ -274,7 +318,7 @@ function statusExternal(pattern) {
   let cpu = 0;
   let uptime = 0;
   try {
-    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const stat = fs.readFileSync(`/proc/${target}/stat`, 'utf8');
     const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
     const ticks = Number(rest[11]) + Number(rest[12]);
     const now = Date.now();
@@ -289,7 +333,7 @@ function statusExternal(pattern) {
   } catch {
     /* abaikan */
   }
-  return { running: true, pid, rss: rssOf(pid), cpu, uptime };
+  return { running: true, pid: target, rss: bestRss, cpu, uptime };
 }
 
 function stopAll() {
